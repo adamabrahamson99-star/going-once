@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Image, Pressable, Text, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
 import type { PublicSnapshot } from '@going-once/shared';
 import { Button, Masthead, styles as s, theme } from './table';
+import { useFeedback } from './TableFeedback';
 
 /** Showcase A · Ledger: pick a collector, then read their whole collection as a table without scrolling. */
 export function ShowcaseLedger({
@@ -23,6 +24,11 @@ export function ShowcaseLedger({
   leave: () => void;
   advance: (openVoting: boolean) => void;
 }) {
+  const { play } = useFeedback();
+  const tap = <T extends unknown[]>(fn: (...args: T) => void) => (...args: T) => {
+    play('tap');
+    fn(...args);
+  };
   const players = [...room.players].sort((a, b) => a.seat - b.seat);
   const [picked, pick] = useState(me);
   const [bodyHeight, measure] = useState(0);
@@ -38,7 +44,7 @@ export function ShowcaseLedger({
     <View style={{ flex: 1, minHeight: 0, paddingHorizontal: 18, paddingTop: 8, paddingBottom: 10, gap: 10 }}>
       <Masthead
         label={'Round ' + room.roundIndex + ' of ' + room.settings.rounds}
-        leave={leave}
+        leave={tap(leave)}
         locked={locked}
       />
       <Text numberOfLines={1} style={s.mono}>
@@ -57,7 +63,7 @@ export function ShowcaseLedger({
               accessibilityRole="button"
               accessibilityLabel={p.name + (p.id === me ? ' (you)' : '') + '’s collection'}
               accessibilityState={{ selected: on }}
-              onPress={() => pick(p.id)}
+              onPress={tap(() => pick(p.id))}
               style={({ pressed }) => ({
                 width: '23%',
                 justifyContent: narrow ? 'center' : 'flex-start',
@@ -210,7 +216,7 @@ export function ShowcaseLedger({
         </Text>
       )}
       {host ? (
-        <Button selected disabled={locked} label={open ? 'Open voting' : 'Reveal scores'} onPress={() => advance(open)} />
+        <Button selected disabled={locked} label={open ? 'Open voting' : 'Reveal scores'} onPress={tap(() => advance(open))} />
       ) : (
         <View style={[s.button, { borderStyle: 'dashed' }]}>
           <Text style={s.label}>Waiting for the host</Text>

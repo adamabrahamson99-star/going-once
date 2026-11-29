@@ -1,4 +1,4 @@
-import { Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Animated, Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import type { ReactNode } from 'react';
 
 /** Marquee theme tokens (owner-selected 2026-11-29). */
@@ -153,16 +153,28 @@ export function BlockCard({
   color = theme.accent,
   tilt = -1.2,
   grow = false,
+  rotate,
+  shift,
 }: {
   children: ReactNode;
   color?: string;
   tilt?: number;
   grow?: boolean;
+  /** Animated rotation (replaces the fixed tilt), e.g. a gentle sway. */
+  rotate?: Animated.AnimatedInterpolation<string>;
+  /** Animated horizontal offset, e.g. a lot sliding onto the block. */
+  shift?: Animated.AnimatedInterpolation<number>;
 }) {
   return (
-    <View
+    <Animated.View
       style={[
-        { marginTop: 2, marginLeft: 2, marginRight: 8, marginBottom: 8, transform: [{ rotate: tilt + 'deg' }] },
+        {
+          marginTop: 2,
+          marginLeft: 2,
+          marginRight: 8,
+          marginBottom: 8,
+          transform: [{ translateX: shift ?? 0 }, { rotate: rotate ?? tilt + 'deg' }],
+        },
         grow && { flex: 1, minHeight: 0 },
       ]}
     >
@@ -185,7 +197,7 @@ export function BlockCard({
       >
         {children}
       </View>
-    </View>
+    </Animated.View>
   );
 }
 export function Field({

@@ -1,0 +1,126 @@
+GOING ONCE - DEPLOY INSTRUCTIONS (Hetzner staging)
+==================================================
+
+Use these steps after every push to the main branch on GitHub.
+They update https://going-once.adam-automation.com, including the
+web version at /play/.
+
+Before you start
+----------------
+- Deploy between playtests. Swapping the container briefly disconnects
+  anyone who is playing.
+- If a migration renames or removes a database column, deploy when
+  nobody is playing.
+- One-time setup: the server needs the repository cloned at
+  ~/going-once-repo. See "Deploy from the private GitHub repository"
+  in infrastructure/STAGING.md.
+
+
+1. CONNECT TO THE SERVER
+------------------------
+ssh <you>@<your-hetzner-host>
+
+
+2. DEPLOY (copy and paste the whole block)
+------------------------------------------
+(
+  set -eu
+  repo="$HOME/going-once-repo"
+  staging="$HOME/going-once-staging"
+  site="https://going-once.adam-automation.com"
+  backups="$HOME/going-once-backups"
+  compose() { docker compose -p going-once-staging --env-file "$staging/.env" -f infrastructure/compose.staging.yml -f "$staging/infrastructure/compose.caddy.yml" "$@"; }
+
+  cd "$repo"
+  git fetch origin main
+  old=$(git rev-parse HEAD); new=$(git rev-parse origin/main)
+  echo "== Deploying $old -> $new"
+  git log --oneline "$old..$new"
+
+  if git diff --name-only "$old" "$new" -- infrastructure apps/server/.env.example | grep -q .; then
+    echo "!! Infrastructure or env template changed:"
+    git diff --stat "$old" "$new" -- infrastructure apps/server/.env.example
+    echo "!! Update $staging/.env or the Caddy override if needed."
+    read -r -p "Press Enter to continue, or Ctrl-C to stop: " _ </dev/tty
+  fi
+  git merge --ff-only origin/main
+
+  running=$(compose ps -q api); test -n "$running"
+  docker tag "$(docker inspect --format '{{.Image}}' "$running")" going-once-api:before-repo-deploy
+
+  mkdir -p "$backups"
+  backup="$backups/going-once-$(date +%Y%m%d-%H%M%S).dump"
+  compose exec -T db pg_dump -U going_once -Fc going_once > "$backup"
+  test -s "$backup"; echo "== Database backup: $backup"
+  ls -1t "$backups"/*.dump | tail -n +11 | xargs -r rm --
+
+  compose build api
+  compose run --rm --no-deps api npm run db:migrate
+  compose up -d --no-deps --wait --wait-timeout 120 api
+
+  curl -fsS "$site/readyz" >/dev/null
+  curl -fsS "$site/play/" | grep -q '/play/_expo/'
+  echo "== Deployed $new and health checks passed"
+)
+
+What the block does
+- It fetches main and lists the commits that will go live.
+- If anything in infrastructure/ or the env template changed, it shows
+  you what and waits for Enter. That gives you time to add new settings
+  to ~/going-once-staging/.env first. Ordinary pushes skip this pause.
+- It keeps the current container image as
+  going-once-api:before-repo-deploy for rollback.
+- It saves a database backup to ~/going-once-backups and keeps the 10
+  newest. It stops if the backup comes out empty.
+- It builds the new version while the old one keeps serving players.
+- It applies pending database migrations. When none are pending, this
+  step does nothing.
+- It swaps in the new container, then checks /readyz and /play/.
+
+If any step fails, the block stops and the current version stays live.
+After you fix the problem, run the block again.
+
+The success message is: == Deployed <commit> and health checks passed
+
+
+3. CHECK IT
+-----------
+Open https://going-once.adam-automation.com/play/ on a phone. Do a hard
+refresh, because the browser may still show a cached older version.
+Host a lobby, join from a second phone and play a few lots.
+
+
+4. ROLL BACK THE LAST DEPLOY (only if needed)
+---------------------------------------------
+cd "$HOME/going-once-repo" && staging="$HOME/going-once-staging" && docker tag going-once-api:before-repo-deploy going-once-staging-api && docker compose -p going-once-staging --env-file "$staging/.env" -f infrastructure/compose.staging.yml -f "$staging/infrastructure/compose.caddy.yml" up -d --no-deps --no-build --wait api
+
+Notes
+- This rollback goes back only one deploy. Each deploy replaces the
+  saved image.
+- It is safe only if that deploy applied no database migrations. If a
+  migration ran, the old code may not work with the updated database.
+  Restoring a backup from ~/going-once-backups then needs a plan. Do
+  not improvise this step.
+
+
+OPTIONAL: SAVE THE DEPLOY AS A ONE-WORD COMMAND
+-----------------------------------------------
+1. On the server, run: nano ~/deploy-going-once.sh
+2. On the first line, type: #!/usr/bin/env bash
+3. Paste the deploy block from step 2 underneath, then save and exit.
+4. Run: chmod +x ~/deploy-going-once.sh
+
+After that, every deploy is just:
+~/deploy-going-once.sh
+
+
+WHAT THIS DOES NOT COVER
+------------------------
+- Phone apps (Expo Go and EAS builds) need their own new builds. This
+  procedure updates only the server and the web version at /play/.
+- Changes to the database service or Caddy configuration need their own
+  steps. The block restarts only the api container.
+- If someone force-pushes main, "git merge --ff-only" stops the deploy.
+  That is deliberate and needs to be fixed by hand.
+- The first time you run it, check that the "Database backup:" line
+  appears.

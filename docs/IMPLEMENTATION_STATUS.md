@@ -1,5 +1,28 @@
 # Implementation status
 
+## Sound, music and motion pass
+
+`components/TableFeedback.tsx` is now a single `FeedbackProvider` mounted above every screen. Any page can play a cue, and music continues between pages. The lobby and showcase screens had lost the feedback component when they became full-screen layouts. They now get sounds and haptics again. Preferences moved to a v2 storage key that keeps the earlier Sound, Haptics and Reduce motion choices and turns music on. On the web, music waits for the first tap or key press, as browsers require.
+
+`apps/mobile/scripts/make-sounds.mjs` generates every sound from code with seeded noise, so the files are original and reproducible. The sounds are a desk bell for each new lot, rising and falling pops for raise and lower, a gavel knock for a bid and a soft click for buttons. The music is a 27-second, 72 BPM lounge loop of electric piano, bass, brushes and a little vibraphone. The existing cue still marks phase changes and the start of your turn. Another player's bid plays the knock. The new files add about 1.3 MB to the app.
+
+Animation changes:
+
+- On the bidding page, each new lot slides onto the block and the high bid, now shown on the card, bounces when it rises.
+- A row of player paddles replaces the "Leading" line. The current bidder's paddle is inked and bobs, and the leader's paddle reads LEADING. Each other paddle shows that player's remaining money.
+- The lobby room-code sign sways, and each raised paddle sways on its own rhythm.
+- Landing links and every showcase button click. Shared helpers live in `components/motion.ts`.
+
+All motion stops for system or in-app reduced motion.
+
+Verification passed lint, the workspace typecheck, 18 tests and Expo exports for Android, iOS and web. `marquee.cjs` now runs at 320 × 568 and 390 × 844 with motion, plus 390 × 844 with reduced motion. It recorded the bell, pops, knock, tap and music playing at the right moments. It confirmed the lobby sign and paddles sway with motion and hold still with reduced motion, and that LEADING sits under the leader's paddle. Layouts still fit without scrolling. `landing.cjs` confirmed that music does not start before the first tap. The music loop seam was checked numerically. These tests confirm that each sound starts, not how it sounds. Volume balance, the music mix on phone speakers and haptics still need a listen on a device.
+
+## Landing C · Swinging sign
+
+The start screen is now `apps/mobile/components/Landing.tsx`. A coral "Going Once!" sign hangs on two strings. It drops in with a spring and then sways. Below it, a crowd of eight decorative bidder paddles bobs at staggered times while "+$1" floats up, and the Host button pulses gently. How to play, Recent games and Preferences open in the crowd's space, which scrolls internally. The page never scrolls. Decorative elements are hidden from screen readers. Motion uses React Native Animated with the native driver on devices. The animation stops completely when the system Reduce Motion setting or the in-app Reduce motion preference is on. TableFeedback reports the motion setting once both values are known, and the sign stays hidden until then, so it never flashes before the drop. GameExtras and TableFeedback gained optional controlled-panel props. Their other uses are unchanged.
+
+Verification passed lint, the workspace typecheck, 18 tests, the earlier layout check (`marquee.cjs`) and Expo exports for Android, iOS and web. The Chromium check `.local-tools/browser-test/landing.cjs` passed at 320 × 568 and 390 × 844. The sign dropped from above the screen and then swayed. All five actions stayed inside the viewport without page scrolling. Every panel opened. The in-app Reduce motion setting and system reduced motion both held the sign still. Host opened guest setup. Native animation smoothness, including the `transformOrigin` swing on iOS and Android, still needs to be checked on a device.
+
 ## Marquee layouts
 
 The mobile client now uses the owner-selected Marquee theme. The lot appears on a tilted coral card, and the bid dock reads [-5][-1] $amount [+1][+5] above Pass and Bid. The Paddle Wall lobby puts the room code on the card and gives each player a bidder paddle with their avatar, plus Host, You and Reconnecting tags and dashed open seats. On screens shorter than 720 px, the lobby uses smaller paddles and a single settings line. The Ledger showcase uses a collector picker and shows the selected player's full collection, the total spent and the amount left in a table that never scrolls. Voting, results, home and settings use the same tokens through the shared styles.

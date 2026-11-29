@@ -19,7 +19,7 @@ import * as Clipboard from 'expo-clipboard';
 import * as SecureStore from 'expo-secure-store';
 import { avatarIds, type Command, type PublicSnapshot } from '@going-once/shared';
 import { connectGuest } from '../services/multiplayer';
-import { TableFeedback } from '../components/TableFeedback';
+import { FeedbackProvider, PreferenceToggles } from '../components/TableFeedback';
 import { GameExtras } from '../components/GameExtras';
 import { avatars } from '../components/avatars';
 import { RoundEnd } from '../components/RoundEnd';
@@ -28,6 +28,7 @@ import { LobbyEditor } from '../components/LobbySettings';
 import { Button, Card, Field, styles as s, theme } from '../components/table';
 import { LobbyPaddles } from '../components/LobbyPaddles';
 import { ShowcaseLedger } from '../components/ShowcaseLedger';
+import { Landing, type LandingPanel } from '../components/Landing';
 
 type Connection = Awaited<ReturnType<typeof connectGuest>>;
 const avatarFor = (id: string) => avatars[avatarIds.indexOf(id)] ?? avatars[0]!;
@@ -61,7 +62,8 @@ export default function Home() {
   const [room, setRoom] = useState<PublicSnapshot | null>(null),
     [me, setMe] = useState(''),
     [avatarOpen, pickAvatar] = useState(false),
-    [editing, edit] = useState(false);
+    [editing, edit] = useState(false),
+    [panel, setPanel] = useState<LandingPanel>('');
   const [time, setTime] = useState(Date.now()),
     offset = useRef(0),
     active = useRef(''),
@@ -228,6 +230,7 @@ export default function Home() {
   };
   return (
     <SafeAreaView style={s.screen}>
+      <FeedbackProvider room={room} me={me} online={online}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {room && !lobby && !bidding && !showcase && (
           <View style={{ paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 2, borderColor: theme.ink }}>
@@ -239,7 +242,6 @@ export default function Home() {
         )}
         {bidding && room ? (
           <>
-            <TableFeedback room={room} online={online} compact />
             <LiveTable
               room={room}
               me={me}
@@ -247,6 +249,7 @@ export default function Home() {
               leave={leave}
               locked={locked}
               message={notice}
+              avatar={avatarFor}
             />
           </>
         ) : room && lobby && !editing ? (
@@ -277,6 +280,37 @@ export default function Home() {
               void command(open ? 'voting:open' : 'round:reveal', {}, { gameId: room.gameId!, roundId: room.roundId! })
             }
           />
+        ) : !room && mode === 'home' ? (
+          <Landing
+            panel={panel}
+            setPanel={setPanel}
+            host={() => setMode('host')}
+            join={() => setMode('join')}
+            status={
+              <>
+                {!online && (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Text style={s.mono}>Connecting to the game server…</Text>
+                    <Button label="Reconnect" onPress={() => retry((v) => v + 1)} />
+                  </View>
+                )}
+                {!!error && (
+                  <Text accessibilityRole="alert" style={s.error}>
+                    {error}
+                  </Text>
+                )}
+              </>
+            }
+          >
+            <ScrollView
+              style={{ flex: 1 }}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ gap: 8, paddingBottom: 8 }}
+            >
+              {panel === 'Preferences' && <PreferenceToggles />}
+              <GameExtras room={null} home panel={panel} />
+            </ScrollView>
+          </Landing>
         ) : (
           <View style={{ flex: 1, padding: 10, gap: 5, width: '100%', maxWidth: 600, alignSelf: 'center' }}>
             <Text accessibilityRole="header" style={s.title}>
@@ -288,7 +322,6 @@ export default function Home() {
                     : 'Your table'
                 : 'Going Once'}
             </Text>
-            <TableFeedback room={room} online={online} compact={!!room || mode !== 'home'} />
 
             {!online && (
               <Card>
@@ -300,13 +333,6 @@ export default function Home() {
               <Text accessibilityRole="alert" style={s.error}>
                 {error}
               </Text>
-            )}
-            {!room && mode === 'home' && (
-              <Card>
-                <Text style={s.text}>Bid with friends to build the best collection.</Text>
-                <Button selected label="Host a game" onPress={() => setMode('host')} />
-                <Button label="Join a game" onPress={() => setMode('join')} />
-              </Card>
             )}
             {!room && mode !== 'home' && (
               <Card>
@@ -404,6 +430,7 @@ export default function Home() {
           />
         )}
       </KeyboardAvoidingView>
+      </FeedbackProvider>
     </SafeAreaView>
   );
 }

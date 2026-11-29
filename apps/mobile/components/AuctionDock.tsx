@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
 import { Button, styles as s, theme } from './table';
+import { useFeedback } from './TableFeedback';
 
 /** Bid dock: [-5][-1] $amount [+1][+5], then Pass and Bid. Amounts are totals, clamped to [high + 1, balance]. */
 export function AuctionDock({
@@ -14,12 +15,15 @@ export function AuctionDock({
   locked: boolean;
   play: (amount?: number) => void;
 }) {
+  const { play: sound } = useFeedback();
   const min = high + 1;
   const [input, set] = useState(String(min));
   const total = Number(input);
   const valid = /^\d+$/.test(input) && total >= min && total <= balance;
-  const step = (n: number) =>
+  const step = (n: number) => {
+    sound(n > 0 ? 'up' : 'down');
     set(String(Math.min(balance, Math.max(min, (Number.isSafeInteger(total) ? total : min) + n))));
+  };
   const lower = locked || !(total > min),
     raise = locked || !(total < balance);
   return (
@@ -62,7 +66,10 @@ export function AuctionDock({
           selected
           label={'Bid $' + (input || '—')}
           disabled={locked || !valid}
-          onPress={() => play(total)}
+          onPress={() => {
+            sound('bid');
+            play(total);
+          }}
         />
       </View>
     </View>

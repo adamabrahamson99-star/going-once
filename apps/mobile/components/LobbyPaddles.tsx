@@ -1,10 +1,23 @@
-import { Image, Text, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
+import type { ReactNode } from 'react';
+import { Animated, Image, Text, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
 import type { PublicSnapshot } from '@going-once/shared';
 import { BlockCard, Button, Masthead, fonts, styles as s, theme } from './table';
+import { useFeedback } from './TableFeedback';
+import { sway, useOscillator } from './motion';
 
 const SEATS = 8;
 const tilts = [-6, 4, -3, 5, 3, -5, 4, -4];
 const fills = [theme.accent, theme.paper, theme.mint, theme.paper];
+
+/** A raised paddle that sways from the hand on its own rhythm. */
+function SwayingPaddle({ tilt, index, still, children }: { tilt: number; index: number; still: boolean | null; children: ReactNode }) {
+  const osc = useOscillator(still, 2100 + index * 170, index * 230);
+  return (
+    <Animated.View style={{ alignItems: 'center', transformOrigin: 'bottom', transform: [{ rotate: sway(osc, tilt, 4) }] }}>
+      {children}
+    </Animated.View>
+  );
+}
 
 /** Lobby A · Paddle Wall: the room code on the block card, joined players raise bidder paddles. */
 export function LobbyPaddles({
@@ -33,6 +46,8 @@ export function LobbyPaddles({
   start: () => void;
 }) {
   const compact = useWindowDimensions().height < 720;
+  const { still } = useFeedback();
+  const signSway = useOscillator(still, 3000);
   const head = compact ? { w: 46, h: 40, img: 30, stick: 12 } : { w: 58, h: 52, img: 38, stick: 22 };
   const bySeat = [...room.players].sort((a, b) => a.seat - b.seat);
   const seats = Array.from({ length: SEATS }, (_, i) => bySeat[i] ?? null);
@@ -48,7 +63,7 @@ export function LobbyPaddles({
     <View style={{ flex: 1, minHeight: 0, paddingHorizontal: 18, paddingTop: 8, paddingBottom: 10, gap: compact ? 7 : 10 }}>
       <Masthead label={compact ? 'Lobby' : 'Private lobby'} leave={leave} locked={locked} />
 
-      <BlockCard>
+      <BlockCard rotate={sway(signSway, -1.2, 1.1)}>
         <Text style={[s.mono, { letterSpacing: 1.5 }]}>Room code · tell your friends</Text>
         <Text
           selectable
@@ -129,7 +144,7 @@ export function LobbyPaddles({
                 }
                 style={{ width: '25%', alignItems: 'center', opacity: !p ? 0.7 : away ? 0.55 : 1 }}
               >
-                <View style={{ alignItems: 'center', transform: [{ rotate: tilts[i] + 'deg' }] }}>
+                <SwayingPaddle tilt={tilts[i]!} index={i} still={p ? still : true}>
                   <View
                     style={{
                       width: head.w,
@@ -162,7 +177,7 @@ export function LobbyPaddles({
                       borderColor: theme.ink,
                     }}
                   />
-                </View>
+                </SwayingPaddle>
                 <Text numberOfLines={1} style={[s.text, { fontSize: compact ? 13 : 14, fontWeight: '700', marginTop: compact ? 2 : 4 }]}>
                   {p ? p.name : 'Open'}
                 </Text>

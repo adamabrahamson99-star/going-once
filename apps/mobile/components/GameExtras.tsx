@@ -8,7 +8,16 @@ import { Button, Card, styles as s } from './table';
 
 type Summary = { id: string; date: string; standings: string[] };
 const key = 'going-once.final-games.v1';
-export function GameExtras({ room, home }: { room: PublicSnapshot | null; home: boolean }) {
+export function GameExtras({
+  room,
+  home,
+  panel: controlled,
+}: {
+  room: PublicSnapshot | null;
+  home: boolean;
+  /** When set, the parent picks the open panel and the panel buttons are hidden. */
+  panel?: string;
+}) {
   const [games, save] = useState<Summary[]>([]),
     [ready, setReady] = useState(false),
     [error, fail] = useState('');
@@ -108,10 +117,11 @@ export function GameExtras({ room, home }: { room: PublicSnapshot | null; home: 
       fail('Could not share this result image.');
     }
   }
+  const current = controlled ?? panel;
   if (!home && !final) return null;
   return (
     <View style={{ gap: 8 }}>
-      {home && (
+      {home && controlled === undefined && (
         <View style={s.row}>
           {['How to play', 'Recent games'].map((label) => (
             <Button
@@ -125,7 +135,7 @@ export function GameExtras({ room, home }: { room: PublicSnapshot | null; home: 
           ))}
         </View>
       )}
-      {home && panel === 'How to play' && (
+      {home && current === 'How to play' && (
         <Card>
           <Text style={s.text}>
             Fill your collection by bidding or passing in turn. Passing takes you out of that lot. Only the
@@ -137,7 +147,7 @@ export function GameExtras({ room, home }: { room: PublicSnapshot | null; home: 
           </Text>
         </Card>
       )}
-      {home && panel === 'Recent games' && (
+      {home && current === 'Recent games' && (
         <Card>
           {games.length === 0 ? (
             <Text style={s.text}>No completed games on this device yet.</Text>
@@ -162,7 +172,7 @@ export function GameExtras({ room, home }: { room: PublicSnapshot | null; home: 
         </Card>
       )}
       {game && final && <Button label="View share card" onPress={() => select(game.id)} />}
-      {game && ((final && selected === game.id) || (!final && panel === 'Recent games')) && (
+      {game && ((final && selected === game.id) || (!final && current === 'Recent games')) && (
         <>
           <View ref={card} collapsable={false} style={s.card}>
             <Text style={s.title}>Going Once</Text>
