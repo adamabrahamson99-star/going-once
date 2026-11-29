@@ -7,12 +7,13 @@ import {
   KeyboardAvoidingView,
   Platform,
   Share,
+  ScrollView,
   Text,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LiveTable } from '../components/LiveTable';
-import { PageFrame } from '../components/PageFrame';
+
 import Constants from 'expo-constants';
 import * as Clipboard from 'expo-clipboard';
 import * as SecureStore from 'expo-secure-store';
@@ -34,7 +35,7 @@ const errors: Record<string, string> = {
   ALREADY_VOTED: 'Your vote is already locked.',
   INVALID_TARGET: 'Choose another eligible player.',
   VOTING_INCOMPLETE: 'Waiting for all required votes.',
-  INVALID_CODE: 'Check the six-character lobby code.',
+  INVALID_CODE: 'Check the four-character lobby code.',
   LOBBY_FULL: 'All eight seats are taken.',
   INVALID_PHASE: 'This action is unavailable in the current phase.',
   STALE_ACTION: 'The table changed. Check the latest state and try again.',
@@ -57,7 +58,7 @@ export default function Home() {
     [attempt, retry] = useState(0);
   const [room, setRoom] = useState<PublicSnapshot | null>(null),
     [me, setMe] = useState(''),
-    [tab, setTab] = useState('Auction'),
+    [avatarOpen, pickAvatar] = useState(false),
     [editing, edit] = useState(false);
   const [time, setTime] = useState(Date.now()),
     offset = useRef(0),
@@ -70,7 +71,7 @@ export default function Home() {
     setMe(player);
     setRoom(snapshots.current.get(id) ?? null);
     edit(false);
-    setTab('Auction');
+    pickAvatar(false);
     setMode('home');
   }
   useEffect(() => {
@@ -189,8 +190,7 @@ export default function Home() {
     a = room?.auction;
   const player = (id: string | null) => room?.players.find((p) => p.id === id);
   const mine = player(me),
-    lobby = room?.phase === 'LOBBY',
-    show = room?.phase === 'SHOWCASE';
+    lobby = room?.phase === 'LOBBY';
   const deadline = a?.deadline ?? null,
     expired = deadline !== null && time >= deadline;
   function play(amount?: number) {
@@ -237,12 +237,18 @@ export default function Home() {
             />
           </>
         ) : (
-          <PageFrame screen={[mode, room?.lobby.id, room?.phase, tab, editing].join('/')}>
+          <View style={{ flex: 1, padding: 10, gap: 5, width: '100%', maxWidth: 600, alignSelf: 'center' }}>
             <Text accessibilityRole="header" style={s.title}>
-              {room ? (lobby ? 'Your lobby' : 'Auction table') : 'Going Once'}
+              {room
+                ? lobby
+                  ? 'Your lobby'
+                  : room.phase === 'SHOWCASE'
+                    ? 'Collection showcase'
+                    : 'Your table'
+                : 'Going Once'}
             </Text>
-            <TableFeedback room={room} online={online} />
-            <GameExtras room={room} home={!room && mode === 'home'} />
+            <TableFeedback room={room} online={online} compact={!!room || mode !== 'home'} />
+
             {!online && (
               <Card>
                 <Text style={s.text}>Connecting to the game server…</Text>
@@ -264,33 +270,40 @@ export default function Home() {
             {!room && mode !== 'home' && (
               <Card>
                 <Field label="Guest name" value={name} change={setName} max={20} />
-                <Text style={s.muted}>Choose your avatar</Text>
+                <Button
+                  label={avatarFor(avatar).name + ' · Change avatar'}
+                  onPress={() => pickAvatar(!avatarOpen)}
+                />
                 <View style={s.row}>
-                  {avatarIds.map((id) => (
-                    <Pressable
-                      key={id}
-                      accessibilityRole="button"
-                      accessibilityLabel={avatarFor(id).name}
-                      accessibilityState={{ selected: avatar === id }}
-                      onPress={() => setAvatar(id)}
-                      style={{
-                        padding: 4,
-                        borderWidth: 2,
-                        borderRadius: 8,
-                        borderColor: avatar === id ? '#A78BFA' : 'transparent',
-                      }}
-                    >
-                      <Image source={avatarFor(id).source} style={{ width: 44, height: 44 }} />
-                    </Pressable>
-                  ))}
+                  {avatarOpen &&
+                    avatarIds.map((id) => (
+                      <Pressable
+                        key={id}
+                        accessibilityRole="button"
+                        accessibilityLabel={avatarFor(id).name}
+                        accessibilityState={{ selected: avatar === id }}
+                        onPress={() => {
+                          setAvatar(id);
+                          pickAvatar(false);
+                        }}
+                        style={{
+                          padding: 4,
+                          borderWidth: 2,
+                          borderRadius: 8,
+                          borderColor: avatar === id ? '#A78BFA' : 'transparent',
+                        }}
+                      >
+                        <Image source={avatarFor(id).source} style={{ width: 44, height: 44 }} />
+                      </Pressable>
+                    ))}
                 </View>
                 {mode === 'join' && (
-                  <Field label="Lobby code" value={code} change={(v) => setCode(v.toUpperCase())} max={6} />
+                  <Field label="Lobby code" value={code} change={(v) => setCode(v.toUpperCase())} max={4} />
                 )}
                 <Button
                   label={mode === 'host' ? 'Create lobby' : 'Join lobby'}
                   selected
-                  disabled={locked || !name.trim() || (mode === 'join' && !/^[A-Z0-9]{6}$/.test(code))}
+                  disabled={locked || !name.trim() || (mode === 'join' && !/^[A-Z0-9]{4}$/.test(code))}
                   onPress={() =>
                     void command(mode === 'host' ? 'lobby:create' : 'lobby:join', {
                       name: name.trim(),
@@ -302,14 +315,13 @@ export default function Home() {
                 <Button label="Back" onPress={() => setMode('home')} />
               </Card>
             )}
-            {room && lobby && (
+            {room && lobby && !editing && (
               <>
                 <Card>
-                  <Text style={s.muted}>Lobby code</Text>
-                  <Text selectable style={s.title}>
-                    {room.lobby.code}
-                  </Text>
                   <View style={s.row}>
+                    <Text selectable style={s.title}>
+                      {room.lobby.code}
+                    </Text>
                     <Button
                       label="Copy code"
                       onPress={() =>
@@ -330,53 +342,34 @@ export default function Home() {
                 </Card>
                 <Card>
                   <Text style={s.text}>Players · {room.players.length}/8</Text>
-                  {room.players.map((p) => (
-                    <View key={p.id} style={s.row}>
-                      <Text style={s.text}>
-                        <Image source={avatarFor(p.avatarId).source} style={{ width: 28, height: 28 }} />{' '}
-                        {p.name}
-                        {p.id === me ? ' (you)' : ''}
-                        {p.id === room.lobby.hostId ? ' · Host' : ''} · {p.status}
-                      </Text>
-                      {host && p.id !== me && (
-                        <Button
-                          label={'Remove ' + p.name}
-                          disabled={locked}
-                          onPress={() => void command('lobby:kick', { targetPlayerId: p.id })}
-                        />
-                      )}
-                    </View>
-                  ))}
+                  <View style={s.row}>
+                    {room.players.map((p) => (
+                      <View key={p.id} style={{ width: '47%' }}>
+                        <Text numberOfLines={1} style={s.text}>
+                          <Image source={avatarFor(p.avatarId).source} style={{ width: 28, height: 28 }} />{' '}
+                          {p.name}
+                          {p.id === me ? ' (you)' : ''}
+                          {p.id === room.lobby.hostId ? ' · Host' : ''} · {p.status}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
                   {room.players.length < 8 && (
                     <Text style={s.muted}>{8 - room.players.length} open seats</Text>
                   )}
                 </Card>
-                {editing && host ? (
-                  <LobbyEditor
-                    initial={room.settings}
-                    busy={locked}
-                    save={(v) => void command('lobby:updateSettings', v)}
-                  />
-                ) : (
-                  <Card>
-                    <Text style={s.text}>
-                      ${room.settings.budget} each · {room.settings.slots} slots · {room.settings.rounds}{' '}
-                      round(s)
-                    </Text>
-                    <Text style={s.muted}>
-                      Timer {room.settings.turnSeconds === null ? 'off' : room.settings.turnSeconds + 's'} ·
-                      Voting {room.settings.votingEnabled ? 'on' : 'off'} ·{' '}
-                      {room.settings.enabledPackSlugs.join(', ')}
-                    </Text>
-                    <Text style={s.muted}>
-                      {room.players.filter((p) => p.status === 'connected').length *
-                        room.settings.slots *
-                        room.settings.rounds}{' '}
-                      estimated auctions
-                    </Text>
-                    {host && <Button label="Edit settings" onPress={() => edit(true)} />}
-                  </Card>
-                )}
+                <Card>
+                  <Text style={s.text}>
+                    ${room.settings.budget} each · {room.settings.slots} slots · {room.settings.rounds}{' '}
+                    round(s)
+                  </Text>
+                  <Text style={s.muted}>
+                    Timer {room.settings.turnSeconds === null ? 'off' : room.settings.turnSeconds + 's'} ·
+                    Voting {room.settings.votingEnabled ? 'on' : 'off'} ·{' '}
+                    {room.settings.enabledPackSlugs.join(', ')}
+                  </Text>
+                  {host && <Button label="Edit settings" onPress={() => edit(true)} />}
+                </Card>
                 {host ? (
                   <Button
                     selected
@@ -391,100 +384,43 @@ export default function Home() {
                 )}
               </>
             )}
-            {room && !lobby && (
-              <>
-                <Text style={s.muted}>
-                  Round {room.roundIndex} of {room.settings.rounds} · {room.history.length} of{' '}
-                  {room.players.length * room.settings.slots} lots sold
-                </Text>
-                {room.phase === 'CATEGORY_REVEAL' && (
-                  <Card>
-                    <Text style={s.text}>Category reveal</Text>
-                    <Text style={s.money}>${room.settings.budget} starting budget</Text>
-                  </Card>
-                )}
-                {room.phase === 'ABANDONED' && <Text style={s.text}>Game abandoned</Text>}
-                <View style={s.row}>
-                  {['Auction', 'Sets', 'History'].map((t) => (
-                    <Button key={t} label={t} selected={tab === t} onPress={() => setTab(t)} />
+            {room && editing && lobby && (
+              <ScrollView keyboardShouldPersistTaps="handled">
+                <LobbyEditor
+                  initial={room.settings}
+                  busy={locked}
+                  save={(v) => void command('lobby:updateSettings', v)}
+                />
+                <Button label="Cancel" onPress={() => edit(false)} />
+                {room.players
+                  .filter((p) => p.id !== me)
+                  .map((p) => (
+                    <Button
+                      key={p.id}
+                      label={'Remove ' + p.name}
+                      onPress={() => void command('lobby:kick', { targetPlayerId: p.id })}
+                    />
                   ))}
-                </View>
-                {tab === 'Auction' && a && (
-                  <Card>
-                    <Text style={s.muted}>Lot {room.history.length + 1}</Text>
-                    <Text style={s.title}>{a.itemName}</Text>
-                    <Text style={s.money}>${a.highBid}</Text>
-                    <Text style={s.text}>
-                      {a.leaderId ? 'Leading · ' + player(a.leaderId)?.name : 'Opening bid · $1'}
-                    </Text>
-                    <Text style={s.text}>
-                      {player(a.activePlayerId)?.name}’s turn ·{' '}
-                      {deadline === null ? 'Untimed' : Math.max(0, Math.ceil((deadline - time) / 1000)) + 's'}
-                    </Text>
-                  </Card>
-                )}
-                {tab === 'Auction' && room.phase === 'AUCTION_RESOLVED' && (
-                  <Card>
-                    <Text style={s.text}>Sold · {room.history.at(-1)?.itemName}</Text>
-                    <Text style={s.money}>${room.history.at(-1)?.price}</Text>
-                  </Card>
-                )}
-                {(show || room.voting || room.revealedResults) && me && (
-                  <RoundEnd
-                    key={room.roundId}
-                    room={room}
-                    me={me}
-                    host={host}
-                    locked={locked}
-                    send={(event, payload) =>
-                      void command(event, payload, { gameId: room.gameId!, roundId: room.roundId! })
-                    }
-                  />
-                )}
-                {show && tab !== 'History' && <Text style={s.title}>Collection showcase</Text>}
-                {tab !== 'History' &&
-                  room.players.map((p) => (
-                    <Card key={p.id}>
-                      <Text style={s.text}>
-                        <Image source={avatarFor(p.avatarId).source} style={{ width: 28, height: 28 }} />{' '}
-                        {p.name}
-                        {p.id === me ? ' (you)' : ''}
-                        {p.id === a?.activePlayerId ? ' · Taking turn' : ''}
-                      </Text>
-                      <Text style={s.muted}>
-                        ${p.balance} left · {p.collection.length}/{room.settings.slots} slots · {p.status}
-                      </Text>
-                      {(show || room.phase === 'VOTING' || tab === 'Sets') && (
-                        <>
-                          {p.collection.map((x) => (
-                            <Text key={x.auctionId} style={s.text}>
-                              {x.itemName} · ${x.price}
-                            </Text>
-                          ))}
-                          {p.collection.length < room.settings.slots && (
-                            <Text style={s.muted}>
-                              {room.settings.slots - p.collection.length} empty slots
-                            </Text>
-                          )}
-                        </>
-                      )}
-                    </Card>
-                  ))}
-                {tab === 'History' && (
-                  <Card>
-                    {room.history.length === 0 && <Text style={s.muted}>The first lot is still open.</Text>}
-                    {room.history.map((x) => (
-                      <Text key={x.auctionId} style={s.text}>
-                        {x.itemName} · {player(x.winnerId)?.name} · ${x.price}
-                        {x.price === 0 ? ' (' + x.reason + ')' : ''}
-                      </Text>
-                    ))}
-                  </Card>
-                )}
-              </>
+              </ScrollView>
             )}
+            {room && !lobby && room.phase !== 'ABANDONED' && (
+              <RoundEnd
+                room={room}
+                key={room.roundId}
+                me={me}
+                host={host}
+                locked={locked}
+                send={(event, payload) =>
+                  void command(event, payload, { gameId: room.gameId!, roundId: room.roundId! })
+                }
+              />
+            )}
+            {room?.phase === 'ABANDONED' && <Text style={s.text}>Game abandoned</Text>}
+            <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, flexShrink: 1 }}>
+              <GameExtras room={room} home={!room && mode === 'home'} />
+            </ScrollView>
             {room && <Button label="Leave table" disabled={locked} onPress={leave} />}
-          </PageFrame>
+          </View>
         )}
         {a && a.activePlayerId === me && mine && (
           <AuctionDock

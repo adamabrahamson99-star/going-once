@@ -1,5 +1,11 @@
 # Implementation status
 
+## v1.1 playtest fixes
+
+Verified with lint, TypeScript, 18 foundation and auction tests, 16 multiplayer and content tests, and a production web export. A 320 x 568 browser with eight simulated seats showed Start game, Bid, Pass, and vote confirmation inside the viewport. Physical keyboard and enlarged-text testing remains open.
+
+Removed the general screen pager. Live auctions, voting and final standings expose core actions inline. Guest avatars, settings and result details can be expanded on demand. Four-character lobby codes and a default untimed turn replace the original defaults. Apply both v1.1 Prisma migrations during a break between games. Old room codes are reassigned. The catalog migration updates matching practice items while existing auctions retain their snapshots. See [all 240 proposed ratings](CATALOG_V1_1.md).
+
 ## Browser beta candidate · Milestones 9 and 10
 
 Packaged the single-screen auction client under /play/ with an HTTPS connection to the staging API. The API HTTP handler serves the browser assets and redirects /play to /play/. Two independent mobile-width Chromium clients loaded the packaged static files via the updated local HTTP handler, used real staging guest sessions and sockets, completed six lots, voted, revealed results and rematched to the lobby. The test checked that Pass fit inside the active bidder’s viewport. The initial session-ready event now preserves guest setup if the player starts typing before connection completes.

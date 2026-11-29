@@ -3,7 +3,7 @@ import { z } from 'zod';
 export const lobbySettingsSchema = z.strictObject({
   budget: z.number().int().min(1).max(1000),
   slots: z.number().int().min(3).max(10),
-  turnSeconds: z.literal([5, 10, 15, 30, 60]).nullable(),
+  turnSeconds: z.literal([30, 60]).nullable(),
   rounds: z.literal([1, 2, 3]),
   votingEnabled: z.boolean(),
   enabledPackSlugs: z.array(z.string().min(1)).superRefine((slugs, context) => {
@@ -19,7 +19,7 @@ export function createDefaultLobbySettings(): LobbySettings {
   return {
     budget: 50,
     slots: 5,
-    turnSeconds: 15,
+    turnSeconds: null,
     rounds: 1,
     votingEnabled: true,
     enabledPackSlugs: ['sports', 'entertainment', 'food-drink'],

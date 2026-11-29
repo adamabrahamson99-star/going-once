@@ -43,7 +43,7 @@ export function reject(code: string): never {
 }
 export function code() {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-  return Array.from({ length: 6 }, () => alphabet[randomInt(36)]).join('');
+  return Array.from({ length: 4 }, () => alphabet[randomInt(36)]).join('');
 }
 
 export function project(room: Room, now: number, viewerId?: string): PublicSnapshot {

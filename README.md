@@ -53,7 +53,7 @@ npm.cmd run content:import -w @going-once/server -- --file "$fixture" --version 
 npm.cmd run content:import -w @going-once/server -- --file "$fixture" --version practice-1
 ```
 
-For a device playtest, open the same Expo preview on both phones. Host on the first phone and join with its six-character code on the second. Select three slots for a six-lot round. Bid or pass in turn, visit Sets and History, and check that both players see the same purchases and final showcase. With voting enabled, the host opens voting and each guest confirms a vote for another collection. Once all eligible guests vote, reveal the standings. In a multi-round game the host starts the next round. After the final reveal, return to the lobby for a rematch.
+For a device playtest, open the same Expo preview on both phones. Host on the first phone and join with its four-character code on the second. Select three slots for a six-lot round. Bid or pass in turn, visit Sets and History, and check that both players see the same purchases and final showcase. With voting enabled, the host opens voting and each guest confirms a vote for another collection. Once all eligible guests vote, reveal the standings. In a multi-round game the host starts the next round. After the final reveal, return to the lobby for a rematch.
 
 ### Multiplayer acceptance tests
 

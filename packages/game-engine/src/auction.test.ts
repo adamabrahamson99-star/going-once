@@ -5,7 +5,7 @@ import {
   type Round, type RoundInput, type Transition,
 } from './auction.ts';
 
-function fixture(count = 3, slots = 3, budget = 10, turnSeconds: RoundInput['settings']['turnSeconds'] = 5): RoundInput {
+function fixture(count = 3, slots = 3, budget = 10, turnSeconds: RoundInput['settings']['turnSeconds'] = 30): RoundInput {
   return {
     roundId: 'round-1',
     settings: { budget, slots, turnSeconds },
@@ -196,7 +196,7 @@ test('A09 seeded complete rounds cover every seat count and slot count', () => {
       for (let trial = 0; trial < 4; trial++) {
         const random = seeded(count * 10000 + slots * 100 + trial);
         const budget = [1, 10, 50, 1000][trial]!;
-        const input = fixture(count, slots, budget, trial % 2 === 0 ? null : 5);
+        const input = fixture(count, slots, budget, trial % 2 === 0 ? null : 30);
         let now = 0;
         let r = startRound(input, now, random);
         let steps = 0;
@@ -248,8 +248,8 @@ test('disconnect grace, earlier configured deadlines and reconnect use the serve
   assert.equal(turn(tick(late)).activeId, 'B');
   assert.equal(turn(tick(r)).activeId, 'B');
 
-  const timed = accepted(changePresence(open(), 'A', 'disconnected', 3500));
-  assert.equal(turn(timed).deadline, 7000);
+  const timed = accepted(changePresence(open(), 'A', 'disconnected', 28000));
+  assert.equal(turn(timed).deadline, 32000);
   const offlineBeforeTurn = accepted(changePresence(open(fixture(2, 3, 10, null)), 'B', 'disconnected', 2010));
   assert.equal(turn(play(offlineBeforeTurn, 'A', 5000)).deadline, 15000);
 });

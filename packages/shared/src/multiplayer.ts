@@ -19,7 +19,7 @@ export const payloads = {
       .string()
       .trim()
       .toUpperCase()
-      .regex(/^[A-Z0-9]{6}$/),
+      .regex(/^[A-Z0-9]{4}$/),
   }),
   'lobby:updateSettings': lobbySettingsSchema,
   'lobby:kick': z.strictObject({ targetPlayerId: z.uuid() }),

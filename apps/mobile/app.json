@@ -2,7 +2,7 @@
   "expo": {
     "name": "Going Once",
     "slug": "going-once",
-    "version": "0.1.0",
+    "version": "1.1.0",
     "scheme": "going-once",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",

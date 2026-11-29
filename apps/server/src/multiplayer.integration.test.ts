@@ -132,7 +132,9 @@ test('multiplayer acceptance on a disposable PostgreSQL database', { timeout: 90
   async function create(host: Guest) {
     const ack = await host.send('lobby:create', profile);
     assert.ok(ack.ok, ack.errorCode);
-    return host.states.get(ack.lobbyId!)!;
+    const state = host.states.get(ack.lobbyId!)!;
+    assert.match(state.lobby.code, /^[A-Z0-9]{4}$/);
+    return state;
   }
   async function join(guest: Guest, state: PublicSnapshot) {
     const ack = await guest.send('lobby:join', { ...profile, code: state.lobby.code.toLowerCase() });
@@ -178,7 +180,7 @@ test('multiplayer acceptance on a disposable PostgreSQL database', { timeout: 90
       assert.equal(await db.guestSession.count({ where: { tokenHash: host.token } }), 0);
       const guest = await connect();
       assert.equal((await guest.send('lobby:join', { ...profile, code: '00000!' })).ok, false);
-      const badCode = state.lobby.code === 'ZZZZZZ' ? 'YYYYYY' : 'ZZZZZZ';
+      const badCode = state.lobby.code === 'ZZZZ' ? 'YYYY' : 'ZZZZ';
       assert.equal((await guest.send('lobby:join', { ...profile, code: badCode })).errorCode, 'INVALID_CODE');
       assert.equal(
         (await guest.send('lobby:join', { ...profile, code: state.lobby.code, playerId: state.lobby.hostId }))
@@ -280,7 +282,7 @@ test('multiplayer acceptance on a disposable PostgreSQL database', { timeout: 90
       contentVersion: 'TEST-ONLY',
     })),
   });
-  async function game(timer: 5 | null) {
+  async function game(timer: 30 | null) {
     const host = await connect();
     const peer = await connect();
     const state = await create(host);
@@ -437,7 +439,7 @@ test('multiplayer acceptance on a disposable PostgreSQL database', { timeout: 90
   await t.test(
     'M05 restart midlot catches an expired deadline with one charge and durable receipts',
     async () => {
-      const g = await game(5);
+      const g = await game(30);
       await advance(2000);
       const state = await synced(g.host, g.lobbyId);
       const leader = state.auction!.activePlayerId === g.hostId ? g.host : g.peer;
@@ -445,10 +447,10 @@ test('multiplayer acceptance on a disposable PostgreSQL database', { timeout: 90
       const bid = await leader.send('auction:bid', { amount: 2 }, scope);
       assert.ok(bid.ok);
       const before = await synced(leader, g.lobbyId);
-      assert.equal(before.auction?.deadline, clock + 5000);
+      assert.equal(before.auction?.deadline, clock + 30000);
       await runtime!.close();
       runtime = undefined;
-      clock += 5500;
+      clock += 30500;
       await launch();
       const recovered = await connect(leader.token);
       const current = recovered.states.get(g.lobbyId)!;
@@ -828,7 +830,7 @@ test('multiplayer acceptance on a disposable PostgreSQL database', { timeout: 90
       }
       try {
         await boot();
-        const g = await game(5);
+        const g = await game(30);
         await until(() => !!g.host.states.get(g.lobbyId)?.auction);
         const state = await synced(g.host, g.lobbyId);
         const leader = state.auction!.activePlayerId === g.hostId ? g.host : g.peer;
@@ -863,7 +865,7 @@ test('M06 mobile transport ignores old snapshots and requests sync after a revis
     revision: 1,
     serverTime: 0,
     phase: 'LOBBY',
-    lobby: { id: lobbyId, code: 'ABC123', hostId: playerId },
+    lobby: { id: lobbyId, code: 'AB12', hostId: playerId },
     settings: createDefaultLobbySettings(),
     gameId: null,
     roundId: null,

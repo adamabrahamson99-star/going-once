@@ -8,7 +8,7 @@ export const styles = StyleSheet.create({
   text: { color: '#F5F2FF', fontSize: 17 },
   muted: { color: '#BABBCD', fontSize: 15 },
   money: { color: '#B6F36E', fontWeight: '800', fontSize: 26, fontVariant: ['tabular-nums'] },
-  card: { backgroundColor: '#202436', borderRadius: 16, padding: 16, gap: 10 },
+  card: { backgroundColor: '#202436', borderRadius: 12, padding: 10, gap: 5 },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   input: {
     backgroundColor: '#171A29',
