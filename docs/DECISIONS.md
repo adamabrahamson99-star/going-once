@@ -4,3 +4,7 @@ User-confirmed requirements are captured throughout the specs. Proposed implemen
 ## v1.1 owner decisions
 
 Four-character alphanumeric lobby codes. No Timer by default, with 30 seconds and 60 seconds available. Core play stays on a single surface without paging. The private catalog review lists provisional editorial scores.
+
+## Marquee layout owner decisions (2026-11-29)
+
+The owner chose the Marquee theme: cream paper #FFECC9, coral accent #FE704E, ink #21152C, gold #FFC943 and mint #7FC8A9. Headings use an italic serif wordmark, heavy sans and monospace labels. This replaces the proposed dark tokens. The owner chose three layouts: Marquee bidding, the Paddle Wall lobby (Lobby A) and the Ledger collection showcase (Showcase A). The bid controls are arranged as [-5][-1] $amount [+1][+5], and the +10 shortcut is removed. Showing "Free" in place of $0 in the showcase table is a proposed default.

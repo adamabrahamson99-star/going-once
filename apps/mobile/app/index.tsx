@@ -25,7 +25,9 @@ import { avatars } from '../components/avatars';
 import { RoundEnd } from '../components/RoundEnd';
 import { AuctionDock } from '../components/AuctionDock';
 import { LobbyEditor } from '../components/LobbySettings';
-import { Button, Card, Field, styles as s } from '../components/table';
+import { Button, Card, Field, styles as s, theme } from '../components/table';
+import { LobbyPaddles } from '../components/LobbyPaddles';
+import { ShowcaseLedger } from '../components/ShowcaseLedger';
 
 type Connection = Awaited<ReturnType<typeof connectGuest>>;
 const avatarFor = (id: string) => avatars[avatarIds.indexOf(id)] ?? avatars[0]!;
@@ -213,11 +215,22 @@ export default function Home() {
       ]);
   }
   const bidding = room && ['CATEGORY_REVEAL', 'AUCTION_ACTIVE', 'AUCTION_RESOLVED'].includes(room.phase);
+  const showcase = room?.phase === 'SHOWCASE';
+  const notice = !online ? 'Reconnecting…' : error;
+  const copyCode = () => {
+    if (room) void Clipboard.setStringAsync(room.lobby.code).catch(() => setError('Could not copy the code.'));
+  };
+  const shareCode = () => {
+    if (room)
+      void Share.share({ message: 'Join Going Once with code ' + room.lobby.code }).catch(() =>
+        setError('Could not share the code.'),
+      );
+  };
   return (
     <SafeAreaView style={s.screen}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        {room && !lobby && !bidding && (
-          <View style={{ paddingHorizontal: 16, paddingVertical: 8, backgroundColor: '#202436' }}>
+        {room && !lobby && !bidding && !showcase && (
+          <View style={{ paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 2, borderColor: theme.ink }}>
             <Text accessibilityRole="header" style={s.text}>
               Category · {room.categoryName}
             </Text>
@@ -233,9 +246,37 @@ export default function Home() {
               time={time}
               leave={leave}
               locked={locked}
-              message={!online ? 'Reconnecting?' : error}
+              message={notice}
             />
           </>
+        ) : room && lobby && !editing ? (
+          <LobbyPaddles
+            room={room}
+            me={me}
+            host={host}
+            locked={locked}
+            message={notice}
+            avatar={avatarFor}
+            leave={leave}
+            copy={copyCode}
+            share={shareCode}
+            settings={() => edit(true)}
+            start={() => void command('game:start', {})}
+          />
+        ) : room && showcase ? (
+          <ShowcaseLedger
+            key={room.roundId}
+            room={room}
+            me={me}
+            host={host}
+            locked={locked}
+            message={notice}
+            avatar={avatarFor}
+            leave={leave}
+            advance={(open) =>
+              void command(open ? 'voting:open' : 'round:reveal', {}, { gameId: room.gameId!, roundId: room.roundId! })
+            }
+          />
         ) : (
           <View style={{ flex: 1, padding: 10, gap: 5, width: '100%', maxWidth: 600, alignSelf: 'center' }}>
             <Text accessibilityRole="header" style={s.title}>
@@ -290,7 +331,7 @@ export default function Home() {
                           padding: 4,
                           borderWidth: 2,
                           borderRadius: 8,
-                          borderColor: avatar === id ? '#A78BFA' : 'transparent',
+                          borderColor: avatar === id ? theme.ink : 'transparent',
                         }}
                       >
                         <Image source={avatarFor(id).source} style={{ width: 44, height: 44 }} />
@@ -314,75 +355,6 @@ export default function Home() {
                 />
                 <Button label="Back" onPress={() => setMode('home')} />
               </Card>
-            )}
-            {room && lobby && !editing && (
-              <>
-                <Card>
-                  <View style={s.row}>
-                    <Text selectable style={s.title}>
-                      {room.lobby.code}
-                    </Text>
-                    <Button
-                      label="Copy code"
-                      onPress={() =>
-                        void Clipboard.setStringAsync(room.lobby.code).catch(() =>
-                          setError('Could not copy the code.'),
-                        )
-                      }
-                    />
-                    <Button
-                      label="Share code"
-                      onPress={() =>
-                        void Share.share({ message: 'Join Going Once with code ' + room.lobby.code }).catch(
-                          () => setError('Could not share the code.'),
-                        )
-                      }
-                    />
-                  </View>
-                </Card>
-                <Card>
-                  <Text style={s.text}>Players · {room.players.length}/8</Text>
-                  <View style={s.row}>
-                    {room.players.map((p) => (
-                      <View key={p.id} style={{ width: '47%' }}>
-                        <Text numberOfLines={1} style={s.text}>
-                          <Image source={avatarFor(p.avatarId).source} style={{ width: 28, height: 28 }} />{' '}
-                          {p.name}
-                          {p.id === me ? ' (you)' : ''}
-                          {p.id === room.lobby.hostId ? ' · Host' : ''} · {p.status}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                  {room.players.length < 8 && (
-                    <Text style={s.muted}>{8 - room.players.length} open seats</Text>
-                  )}
-                </Card>
-                <Card>
-                  <Text style={s.text}>
-                    ${room.settings.budget} each · {room.settings.slots} slots · {room.settings.rounds}{' '}
-                    round(s)
-                  </Text>
-                  <Text style={s.muted}>
-                    Timer {room.settings.turnSeconds === null ? 'off' : room.settings.turnSeconds + 's'} ·
-                    Voting {room.settings.votingEnabled ? 'on' : 'off'} ·{' '}
-                    {room.settings.enabledPackSlugs.join(', ')}
-                  </Text>
-                  {host && <Button label="Edit settings" onPress={() => edit(true)} />}
-                </Card>
-                {host ? (
-                  <Button
-                    selected
-                    label="Start game"
-                    disabled={
-                      locked || editing || room.players.filter((p) => p.status === 'connected').length < 2
-                    }
-                    onPress={() => void command('game:start', {})}
-                  />
-                ) : (
-                  <Text style={s.muted}>Waiting for the host to start.</Text>
-                )}
-              </>
             )}
             {room && editing && lobby && (
               <ScrollView keyboardShouldPersistTaps="handled">

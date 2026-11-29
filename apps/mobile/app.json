@@ -6,7 +6,7 @@
     "scheme": "going-once",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
-    "backgroundColor": "#10131D",
+    "backgroundColor": "#FFECC9",
     "plugins": [
       "expo-router",
       "expo-secure-store",

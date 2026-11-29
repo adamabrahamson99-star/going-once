@@ -1,5 +1,13 @@
 # Implementation status
 
+## Marquee layouts
+
+The mobile client now uses the owner-selected Marquee theme. The lot appears on a tilted coral card, and the bid dock reads [-5][-1] $amount [+1][+5] above Pass and Bid. The Paddle Wall lobby puts the room code on the card and gives each player a bidder paddle with their avatar, plus Host, You and Reconnecting tags and dashed open seats. On screens shorter than 720 px, the lobby uses smaller paddles and a single settings line. The Ledger showcase uses a collector picker and shows the selected player's full collection, the total spent and the amount left in a table that never scrolls. Voting, results, home and settings use the same tokens through the shared styles.
+
+New files are `apps/mobile/components/LobbyPaddles.tsx` and `ShowcaseLedger.tsx`. Changed files are `LiveTable.tsx`, `AuctionDock.tsx`, `table.tsx` (theme tokens, Masthead and BlockCard), `app/index.tsx`, `app/_layout.tsx` and `app.json`. No server, protocol or game-rule code changed.
+
+Verification passed lint, the workspace typecheck, 18 foundation and auction tests, and Expo exports for Android, iOS and web. A Chromium check (`.local-tools/browser-test/marquee.cjs`) served a web export against a mocked socket at 320 × 568 and 390 × 844. It covered a six-seat lobby, a full eight-seat lobby, a bid turn and an eight-player showcase with ten slots. All screens fit without page scrolling, and every action button was inside the viewport. The −5 button was disabled at the minimum bid, +1 and +5 were disabled at the wallet cap, and the stepping totals were correct. The showcase picker stayed at two rows, and the table rows did not overlap. Device checks with large text, the keyboard and native rendering of the tilted cards and dashed paddles remain open.
+
 ## v1.1 playtest fixes
 
 Verified with lint, TypeScript, 18 foundation and auction tests, 16 multiplayer and content tests, and a production web export. A 320 x 568 browser with eight simulated seats showed Start game, Bid, Pass, and vote confirmation inside the viewport. Physical keyboard and enlarged-text testing remains open.
