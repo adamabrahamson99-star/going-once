@@ -2,6 +2,7 @@ FROM node:24.17.0-bookworm-slim AS dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package*.json ./
+COPY tsconfig.base.json ./
 COPY apps/server/package.json apps/server/
 COPY apps/mobile/package.json apps/mobile/
 COPY packages/shared/package.json packages/shared/
@@ -10,7 +11,6 @@ RUN npm ci
 FROM dependencies AS web
 COPY apps/mobile/ apps/mobile/
 COPY packages/shared/ packages/shared/
-COPY tsconfig.base.json ./
 WORKDIR /app/apps/mobile
 ENV GOING_ONCE_WEB_BETA=1 EXPO_PUBLIC_API_URL=https://going-once.adam-automation.com CI=1
 RUN ../../node_modules/.bin/expo export --platform web --max-workers 1 --output-dir /tmp/play
