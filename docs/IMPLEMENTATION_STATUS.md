@@ -1,0 +1,144 @@
+# Implementation status
+
+## Browser beta candidate · Milestones 9 and 10
+
+Packaged the single-screen auction client under /play/ with an HTTPS connection to the staging API. The API HTTP handler serves the browser assets and redirects /play to /play/. Two independent mobile-width Chromium clients loaded the packaged static files via the updated local HTTP handler, used real staging guest sessions and sockets, completed six lots, voted, revealed results and rematched to the lobby. The test checked that Pass fit inside the active bidder’s viewport. The initial session-ready event now preserves guest setup if the player starts typing before connection completes.
+
+Lint, typecheck, 18 foundation and auction tests and 17 multiplayer tests passed. The local 50-room opening-bid burst recorded 117.1 ms p95. Public /readyz responded ready. Deployment of the web files and an actual two-network phone and keyboard check remain pending. See infrastructure/STAGING.md for packaging, rollout and rollback.
+
+## Milestones 8–10 · Extras, QA and staging preparation
+
+**Milestone 8.** GameExtras adds a tutorial, the most recent 20 final standings on the device, local clear, and a PNG result card. The share surface contains display names, placements and scores only. Web downloads the image and native uses the device share sheet. The server billing interface accepts provider-verified, guest-bound records, applies grants idempotently, and handles revocation. Pack selection checks the host’s active entitlements. The test-only provider is exercised without any store account or charge. Native purchase/restore UI and real store verification await product IDs and a provider. Native sharing and capture of a newly finished game remain device checks.
+
+**Milestone 9.** With a disposable PostgreSQL database, set RUN_ROOM_LOAD=1 and TEST_DATABASE_URL, then run `npm run test:multiplayer`. All 17 tests passed, including sandbox purchase restore, privacy, host authorization, restart recovery and a load test. On loopback, 50 eight-seat rooms issued 50 simultaneous opening bids, with all 50 committed and p95 acknowledgement latency of 166.7 ms. This measures one burst; sustained staging load, device-network latency and human playtest tuning remain open. The 18 foundation/auction tests, lint, workspace typecheck and all three Expo exports passed. A browser smoke test opened the tutorial and a seeded history entry, downloaded a valid PNG, cleared history, and verified the clear after reload.
+
+**Milestone 10.** Added an API Dockerfile, isolated staging Compose project, internal EAS build profile, and [staging handoff](../infrastructure/STAGING.md). Docker is unavailable on the development PC. Container build, backup restore rehearsal, TLS and signed beta installation remain unverified. The target VPS, approved hostname and proxy changes, signing setup and store products have not been supplied. No remote rollout was performed.
+
+## Milestone 7 · Mobile polish and accessibility
+
+The mobile client includes 24 original pixel portraits with named screen-reader controls, an original synthesized cue and music loop, and native haptic feedback. Preferences persist locally, music starts off, and system or player reduced-motion preferences suppress status animations. The bid dock scrolls within a bounded area for small screens and larger fonts. Backgrounding closes the guest connection and returning triggers session synchronization.
+
+Changed areas include the mobile app screen, AuctionDock, TableFeedback, the avatar catalog, bundled artwork and audio, and Expo dependencies and configuration.
+
+Local verification passed: `npm test` (18 tests), `npm run test:multiplayer` (15 tests), `npm run lint`, `npm run typecheck`, and Expo exports for Android, iOS and web. A 320 × 568 Chromium session verified that sound and motion preferences survived reloading the exported app with system reduced motion enabled.
+
+U01, U02 and U04 still need device acceptance. Check an eight-seat auction with large text and the keyboard open, background and resume during a timed bid, and verify actual audio, haptics and reduced motion on a phone.
+
+## Milestone 6 ? Voting, results and rematches
+
+The host can open voting after showcase, reveal finalized scores, advance through up to three frozen categories, and return connected players to the lobby for a rematch. A round resets wallets and collections while carrying forward finalized scores. Each player sees their own submission receipt and the table's progress. The server reveals item ratings and anonymous vote totals with results. Tied players share placement and appear together in the last-to-first reveal.
+
+The implementation uses the proposed departure rule. Permanent departure invalidates that player's current ballot and votes for their collection before reveal. Disconnection preserves ballot eligibility. With one eligible player remaining, voting is bypassed with zero bonus. Finalized rounds retain their scores.
+
+Server changes are in `apps/server/src/rooms/`, the shared snapshot and command schemas, and the multiplayer transport. The rematch migration preserves historical seats while allowing guests to join later games. The Expo end-of-round controls and standings are in `apps/mobile/components/RoundEnd.tsx`.
+
+| Local verification | Result |
+| --- | --- |
+| `npm test` | 18 passed |
+| `npm run test:multiplayer` | 15 passed, including V01?V04 and S01?S03 using real Socket.IO clients and a disposable PostgreSQL database. Covered invalid votes, disconnection and resume, immutable finalized scores, a three-round game, competition ranks, joint winners and a rematch with voting off. |
+| `npm run lint` and `npm run typecheck` | Both passed |
+| `expo export --platform all --source-maps external` | Android, iOS and web exports succeeded |
+| Two mobile-width browser clients | Hosted and joined, bought all six lots, confirmed private votes, revealed final standings, and both returned to the same lobby |
+
+Physical phone verification and review of launch catalog ratings remain open. Milestone 7 covers polish and accessibility.
+
+
+## Milestone 5 · Mobile core
+
+The Expo app supports guest profiles, creating and joining a room, host settings, category reveal, bidding and passing, collections, purchase history, and the end-of-round showcase. The mobile screens live in `apps/mobile/app/index.tsx` and `apps/mobile/components/`. Profiles use temporary emoji avatars pending Milestone 7 artwork.
+
+Two independent mobile-width Chromium sessions hosted and joined the same lobby, played six lots, and both reached showcase. Android, iOS, and web production bundles were generated locally. Their source maps contained no server, game-engine, or test-fixture paths. Physical two-device acceptance remains open. See the README for the phone playtest.
+
+## Milestone 4 · Content
+
+`apps/server/src/content/` provides the versioned JSON and CSV import CLI with transactional validation, explicit deactivation, and dry runs. `apps/server/src/rooms/game.ts` draws unique items from rating bands and freezes the selected items for each round. `tests/fixtures/catalog.mjs` supplies 240 synthetic items for local tests. Launch names and ratings still require owner review.
+
+| Verification | Result |
+| --- | --- |
+| `npm run test:multiplayer` | C01–C03 passed against a disposable PostgreSQL database, covering balanced and sparse draws, insufficient categories, atomic import rollback, and a catalog edit during a live game. |
+| `npm test` | All 18 foundation and auction tests passed. |
+| `npm run lint` and `npm run typecheck` | Both passed across the workspace. |
+
+## Milestone 3 · Lobby and multiplayer
+
+The server authenticates guests, creates private lobbies, enforces host permissions, starts auctions from eligible free catalog content, and reconnects players to full public snapshots. A PostgreSQL transaction locks the lobby and commits its revision, action receipt, bids, ownership, and balances before broadcasting. Socket replacement, host transfer, forfeiture, and timeout processing use the persisted room state.
+
+The shared wire contract lives in `packages/shared/src/multiplayer.ts`. The server transport is in `apps/server/src/multiplayer.ts`, with command handling, game setup, public projection, and storage in `apps/server/src/rooms/`. The native client services in `apps/mobile/services/` store credentials, retry commands, discard stale snapshots, and resynchronize after revision gaps.
+
+The implementation uses the proposed 30-second host transfer, 10-second disconnected-turn grace, 120-second forfeiture, and 30-minute empty-lobby expiry. The server uses a configurable 24-hour recovery window for abandoned games and a configurable 24-hour guest credential lifetime after issuance or authentication. The 24 proposed avatar IDs are available for profile validation. Artwork belongs to Milestone 7.
+
+Game start freezes the distinct categories and item queues for the requested rounds. The multiplayer suite inserts synthetic items into its disposable database. An empty or undersized real catalog produces `INELIGIBLE_CONTENT`. Catalog import, content-specific tests, and owner review are scheduled for Milestone 4. Play currently reaches showcase. Voting and subsequent rounds belong to Milestone 6.
+
+### Milestone 3 verification
+
+| Check | Local result |
+| --- | --- |
+| `npm run test:multiplayer` | Passed M01–M06 and P01/P02 with real Socket.IO clients and migrated PostgreSQL 17.12. Tests cover seat contention, token expiry, rate limits, stale sockets, host transfer, disconnect grace, room expiry, revision gaps, and pre-reveal traffic. |
+| Abrupt restart during a live bid | The test terminated the server process, let the challenge deadline expire, and restarted the normal server entry point. The guest resumed with exactly one collection entry, the correct balance, and the original action receipt. |
+| `npm test` | All 18 foundation and auction tests passed. |
+| `npm run lint` and `npm run typecheck` | Both passed across the workspace. |
+| `expo export --platform all --source-maps external` | iOS, Android, and web exports passed. Inspection found zero server or game-engine source paths in their source maps. |
+| `npm audit --audit-level=low` | Reported zero known vulnerabilities. |
+
+The multiplayer test command now runs in the CI workflow after local database setup. This milestone was verified locally. The native credential store and a two-phone lobby flow still need device testing when the Milestone 5 screens are connected.
+
+## Milestone 2 · Auction engine
+
+The server workspace can import `@going-once/game-engine`. The engine takes frozen seats, settings, and a private ordered item queue. Each accepted turn returns a new round snapshot. Settlement records one award and its debit together. Timers identify the round, revision, and active turn so replayed callbacks cannot settle an item twice.
+
+The engine uses the proposed random first seat, $1 minimum bid and raise, 10-second disconnected-turn grace, two-second category reveal, and one-second settlement display. Departed seats remain eligible for forced allocations. Tests inject the first-seat draw and server time for reproducible rounds.
+
+| Check | Result |
+| --- | --- |
+| `npm test` | Passed all 18 workspace tests, including 13 auction tests covering A01–A09. |
+| A09 simulations | All 224 seeded rounds reached showcase. Each item had one owner, every seat filled its slots, and each player's spending plus remaining balance matched the starting budget. |
+| `npm run lint` and `npm run typecheck` | Passed for the full workspace. |
+| `expo export --platform all --source-maps external` | Android, iOS, and web exported successfully. Inspection of all three platforms' source maps found zero auction-engine or server source paths. |
+
+Implementation and tests are in `packages/game-engine/src/auction.ts` and `auction.test.ts`. The engine package and TypeScript configuration, server dependency, root test command, and npm lockfile include the new workspace.
+
+The A03 tests exercise both event orders against the reducer. Milestone 3 adds the database concurrency and restart recovery checks.
+
+## Milestone 1 · Foundation
+
+The original folder contained the development kit and modular specifications. The foundation now lives in npm workspaces for the Expo mobile app, Express server, and shared TypeScript schemas. The original product specifications still govern implementation.
+
+- `apps/mobile` contains the portrait Expo Router starter screen.
+- `apps/server` contains the HTTP health and readiness routes, Prisma schema, and initial PostgreSQL migration.
+- `packages/shared` validates the public lobby settings. The database models and private fields stay in the server workspace.
+- `infrastructure/compose.yml` defines the local PostgreSQL service. `.github/workflows/ci.yml` defines clean install, checks, mobile bundle export, migration, and HTTP smoke tests.
+
+The shared validator uses the proposed settings in [DECISIONS.md](DECISIONS.md). The starter screen uses the proposed dark palette in [UI_UX_SPEC.md](UI_UX_SPEC.md). The initial migration reserves lobby codes for as long as their rows exist, using the simpler uniqueness option in [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md).
+
+## Verification
+
+| Check | Result |
+| --- | --- |
+| `npm ci` | Passed with Node.js 24.17.0 and npm 11.13.0. |
+| `npm audit --audit-level=low` | Reported zero vulnerabilities with scoped updates to the Expo fingerprint and Prisma CLI dependencies. |
+| `npm run db:generate` | Generated Prisma Client. |
+| `npm run lint` and `npm run typecheck` | Passed across the workspace. |
+| `npm test` | Passed five foundation tests for validation and HTTP health behavior. |
+| `npm run db:migrate` | Applied the migration to a disposable PostgreSQL 17.12 instance. A second run found no pending migrations. |
+| `prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code` | Prisma reported no schema differences after applying the migration. |
+| HTTP smoke test | The running server returned HTTP 200 from both `/healthz` and `/readyz` against the migrated database. |
+| `npm run export --workspace @going-once/mobile` | Expo produced iOS, Android, and web bundles. |
+| Physical phone launch | Passed on 2026-11-28. The owner opened the project in Expo Go and confirmed the Going Once starter card appeared on their phone. |
+
+Database checks used portable PostgreSQL on loopback because Docker was unavailable on the Windows machine. Docker Compose and GitHub Actions runs remain unverified. The kit arrived without a Git repository or remote. Hetzner deployment remains a later milestone.
+
+## Continue development
+
+Follow [the local setup instructions](../README.md). This Windows workspace also has an ignored portable Node.js install at `.local-tools/node-v24.17.0-win-x64` and a local-only server environment file. If Node.js is absent from PATH, prepend the portable install for the active PowerShell session.
+
+```powershell
+$env:Path = (Resolve-Path '.local-tools/node-v24.17.0-win-x64').Path + ';' + $env:Path
+```
+
+On this machine, run the initialized PostgreSQL instance in a dedicated PowerShell terminal if Docker is unavailable. It uses the same port and local credentials as the Compose configuration, so use only one instance at a time.
+
+```powershell
+& '.local-tools/postgres/package/native/bin/postgres.exe' -D (Resolve-Path '.local-tools/pgdata').Path -h 127.0.0.1 -p 55432
+```
+
+See the current milestone entries at the top for subsequent implementation and verification.

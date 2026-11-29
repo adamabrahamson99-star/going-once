@@ -1,0 +1,41 @@
+name: Foundation checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  foundation:
+    runs-on: ubuntu-latest
+    env:
+      CI: "true"
+      DATABASE_URL: postgresql://going_once:going_once_local@127.0.0.1:55432/going_once
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run db:generate
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run export --workspace @going-once/mobile
+      - run: docker compose -f infrastructure/compose.yml up -d --wait
+      - run: npm run db:migrate
+      - run: npm run test:multiplayer
+        env:
+          TEST_DATABASE_URL: postgresql://going_once:going_once_local@127.0.0.1:55432/postgres
+      - name: Smoke test the server with PostgreSQL
+        run: |
+          (cd apps/server && exec node src/index.ts) &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --show-error --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/healthz
+          curl --fail --show-error http://127.0.0.1:3000/readyz
+      - if: always()
+        run: docker compose -f infrastructure/compose.yml down

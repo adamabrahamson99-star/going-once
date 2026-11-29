@@ -1,0 +1,14 @@
+# Architecture
+Chosen mobile: React Native + Expo + TypeScript, Expo Router, Zustand for client view state, native secure storage for guest credential, local SQLite or AsyncStorage for recent results/preferences. Proposed backend: Node.js LTS + Express + Socket.IO, PostgreSQL + Prisma, runtime schema validation (Zod), npm workspaces. Pin mutually compatible versions after checking official docs; no guessed version numbers. Single authoritative server instance on existing Hetzner VPS, containerized, behind existing HTTPS proxy or Caddy if none. Never overwrite existing reverse proxy or applications. Use development builds for native purchase/haptic/audio modules as required, not assume Expo Go supports them.
+
+## Layout
+apps/mobile/{app,components,features,stores,services,assets}; apps/server/{src,prisma}; packages/shared (public DTOs, validators); packages/game-engine (pure deterministic server-only reducer, never bundled mobile); content/; infrastructure/; tests/; docs/. Keep private catalog, rating data and engine server-only. Shared schemas distinguish public projection from internal state.
+
+## State machine
+LOBBY → CATEGORY_REVEAL → AUCTION_ACTIVE ↔ AUCTION_RESOLVED → SHOWCASE → VOTING (if on) → REVEAL_READY → ROUND_RESULTS → CATEGORY_REVEAL (next round) or GAME_RESULTS → LOBBY (new game). Also ABANDONED terminal. Server owns transition timing; proposed reveal/settlement presentation windows 2s/1s, persisted deadlines. Host actions cannot skip required phase. Final round produces cumulative result atomically with final round result, UI can show both. Reconnect during animation renders current authoritative phase; animation never gates correctness.
+
+## Consistency
+Pure reducer(state, validatedCommand, clock, rng) returns new state + effects. Serialize commands and timeout events per lobby; in DB transaction lock lobby/game row, verify revision, write state + action receipt + normalized ledger/result updates, commit before broadcast. Durable state snapshot JSON plus normalized audit rows; treat snapshot as recovery source and ledger as transactionally consistent audit. DB uniqueness prevents double awards and votes. Timer scheduler derives from persisted deadlines, uses idempotent commands. Use fake clock and seeded RNG in tests. Avoid unbounded recursive lot resolution (queue transitions).
+
+## Security
+Private DB network, least privilege roles, environment secrets, TLS, restricted CORS/origins as applicable, bounded payloads, rate limiting and structured redacted logs; never log tokens or ballot mappings. Public DTO allowlist, no raw ORM objects in socket response. No ratings or queue in mobile bundle, public endpoints or analytics. Host has no privileged game data. Validate all purchase receipts server-side. Minimal guest data and retention; provide local history clear and session reset. No actual currency transfer or gambling.

@@ -1,0 +1,30 @@
+{
+  "name": "@going-once/server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "content:import": "node src/content/cli.ts",
+    "dev": "node --watch src/index.ts",
+    "start": "node src/index.ts",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate deploy",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@going-once/game-engine": "0.1.0",
+    "@going-once/shared": "0.1.0",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "csv-parse": "7.0.3",
+    "dotenv": "18.0.10",
+    "express": "5.3.0",
+    "socket.io": "4.8.4",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.6",
+    "prisma": "7.10.1",
+    "socket.io-client": "4.8.4"
+  }
+}

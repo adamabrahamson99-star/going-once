@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "Going Once",
+    "slug": "going-once",
+    "version": "0.1.0",
+    "scheme": "going-once",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#10131D",
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
+        }
+      ]
+    ]
+  }
+}

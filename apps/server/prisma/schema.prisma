@@ -1,0 +1,286 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model ThemePack {
+  id             String     @id @default(uuid()) @db.Uuid
+  slug           String     @unique
+  name           String
+  entitlementKey String?
+  active         Boolean    @default(true)
+  categories     Category[]
+}
+
+model Category {
+  id     String    @id @default(uuid()) @db.Uuid
+  packId String    @db.Uuid
+  slug   String
+  name   String
+  active Boolean   @default(true)
+  pack   ThemePack @relation(fields: [packId], references: [id])
+  items  Item[]
+  rounds Round[]
+
+  @@unique([packId, slug])
+}
+
+model Item {
+  id                String            @id @default(uuid()) @db.Uuid
+  categoryId        String            @db.Uuid
+  name              String
+  normalizedName    String
+  rating            Int
+  active            Boolean           @default(true)
+  contentVersion    String
+  category          Category          @relation(fields: [categoryId], references: [id])
+  auctions          Auction[]
+  collectionEntries CollectionEntry[]
+
+  @@unique([categoryId, normalizedName])
+}
+
+model GuestSession {
+  id           String          @id @default(uuid()) @db.Uuid
+  tokenHash    String          @unique
+  createdAt    DateTime        @default(now()) @db.Timestamptz(3)
+  lastSeenAt   DateTime        @default(now()) @db.Timestamptz(3)
+  expiresAt    DateTime        @db.Timestamptz(3)
+  memberships  LobbyMember[]
+  receipts     ActionReceipt[]
+  entitlements Entitlement[]
+
+  @@index([expiresAt])
+}
+
+model Lobby {
+  id           String        @id @default(uuid()) @db.Uuid
+  code         String        @unique @db.VarChar(6)
+  hostMemberId String?       @db.Uuid
+  status       String
+  settings     Json
+  revision     Int           @default(0)
+  snapshot     Json
+  updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
+  hostMember   LobbyMember?  @relation("LobbyHost", fields: [id, hostMemberId], references: [lobbyId, id], onDelete: NoAction, onUpdate: NoAction)
+  members      LobbyMember[] @relation("LobbySeats")
+  games        Game[]
+
+  @@index([status, updatedAt])
+}
+
+model LobbyMember {
+  id             String       @id @default(uuid()) @db.Uuid
+  lobbyId        String       @db.Uuid
+  sessionId      String       @db.Uuid
+  displayName    String       @db.VarChar(20)
+  avatarId       String
+  seat           Int
+  status         String
+  disconnectedAt DateTime?    @db.Timestamptz(3)
+  lobby          Lobby        @relation("LobbySeats", fields: [lobbyId], references: [id])
+  session        GuestSession @relation(fields: [sessionId], references: [id])
+  hostedLobbies  Lobby[]      @relation("LobbyHost")
+  gamePlayers    GamePlayer[]
+
+  @@unique([lobbyId, id])
+  // Live session and seat uniqueness use partial indexes in the rematch migration.
+  @@index([sessionId])
+}
+
+model Game {
+  id               String       @id @default(uuid()) @db.Uuid
+  lobbyId          String       @db.Uuid
+  settingsSnapshot Json
+  status           String
+  startedAt        DateTime     @default(now()) @db.Timestamptz(3)
+  endedAt          DateTime?    @db.Timestamptz(3)
+  lobby            Lobby        @relation(fields: [lobbyId], references: [id])
+  players          GamePlayer[]
+  rounds           Round[]
+  results          GameResult[]
+
+  @@index([lobbyId])
+}
+
+model GamePlayer {
+  id           String        @id @default(uuid()) @db.Uuid
+  gameId       String        @db.Uuid
+  memberId     String        @db.Uuid
+  seat         Int
+  forfeitedAt  DateTime?     @db.Timestamptz(3)
+  game         Game          @relation(fields: [gameId], references: [id])
+  member       LobbyMember   @relation(fields: [memberId], references: [id])
+  roundSeats   RoundPlayer[]
+  roundResults RoundResult[]
+  gameResults  GameResult[]
+
+  @@unique([gameId, memberId])
+  @@unique([gameId, seat])
+  @@index([memberId])
+}
+
+model Round {
+  id                   String        @id @default(uuid()) @db.Uuid
+  gameId               String        @db.Uuid
+  number               Int
+  categoryId           String        @db.Uuid
+  categoryNameSnapshot String
+  status               String
+  privateQueue         Json
+  deadline             DateTime?     @db.Timestamptz(3)
+  game                 Game          @relation(fields: [gameId], references: [id])
+  category             Category      @relation(fields: [categoryId], references: [id])
+  players              RoundPlayer[]
+  auctions             Auction[]
+  votes                Vote[]
+  results              RoundResult[]
+
+  @@unique([gameId, number])
+  @@unique([gameId, categoryId])
+  @@index([categoryId])
+  @@index([deadline])
+}
+
+model RoundPlayer {
+  id            String            @id @default(uuid()) @db.Uuid
+  roundId       String            @db.Uuid
+  gamePlayerId  String            @db.Uuid
+  balance       Int
+  round         Round             @relation(fields: [roundId], references: [id])
+  gamePlayer    GamePlayer        @relation(fields: [gamePlayerId], references: [id])
+  auctionsWon   Auction[]
+  bids          Bid[]
+  collection    CollectionEntry[]
+  votesCast     Vote[]            @relation("Voter")
+  votesReceived Vote[]            @relation("Recipient")
+
+  @@unique([roundId, gamePlayerId])
+  @@unique([roundId, id])
+  @@index([gamePlayerId])
+}
+
+model Auction {
+  id               String           @id @default(uuid()) @db.Uuid
+  roundId          String           @db.Uuid
+  sequence         Int
+  itemId           String           @db.Uuid
+  itemNameSnapshot String
+  ratingSnapshot   Int
+  status           String
+  winnerId         String?          @db.Uuid
+  price            Int?
+  reason           String?
+  round            Round            @relation(fields: [roundId], references: [id])
+  item             Item             @relation(fields: [itemId], references: [id])
+  winner           RoundPlayer?     @relation(fields: [roundId, winnerId], references: [roundId, id], onDelete: NoAction, onUpdate: NoAction)
+  bids             Bid[]
+  collectionEntry  CollectionEntry?
+
+  @@unique([roundId, sequence])
+  @@unique([roundId, itemId])
+  @@index([itemId])
+  @@index([winnerId])
+}
+
+model Bid {
+  id        String      @id @default(uuid()) @db.Uuid
+  auctionId String      @db.Uuid
+  playerId  String      @db.Uuid
+  amount    Int
+  actionId  String      @db.Uuid
+  createdAt DateTime    @default(now()) @db.Timestamptz(3)
+  auction   Auction     @relation(fields: [auctionId], references: [id])
+  player    RoundPlayer @relation(fields: [playerId], references: [id])
+
+  @@unique([auctionId, playerId, actionId])
+  @@index([playerId])
+}
+
+model CollectionEntry {
+  id             String      @id @default(uuid()) @db.Uuid
+  roundPlayerId  String      @db.Uuid
+  auctionId      String      @unique @db.Uuid
+  slotIndex      Int
+  price          Int
+  itemId         String      @db.Uuid
+  ratingSnapshot Int
+  roundPlayer    RoundPlayer @relation(fields: [roundPlayerId], references: [id])
+  auction        Auction     @relation(fields: [auctionId], references: [id])
+  item           Item        @relation(fields: [itemId], references: [id])
+
+  @@unique([roundPlayerId, slotIndex])
+  @@index([itemId])
+}
+
+model Vote {
+  id          String      @id @default(uuid()) @db.Uuid
+  roundId     String      @db.Uuid
+  voterId     String      @db.Uuid
+  recipientId String      @db.Uuid
+  status      String
+  round       Round       @relation(fields: [roundId], references: [id])
+  voter       RoundPlayer @relation("Voter", fields: [roundId, voterId], references: [roundId, id], onDelete: NoAction, onUpdate: NoAction)
+  recipient   RoundPlayer @relation("Recipient", fields: [roundId, recipientId], references: [roundId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([roundId, voterId])
+  @@index([roundId, recipientId])
+}
+
+model RoundResult {
+  roundId      String     @db.Uuid
+  gamePlayerId String     @db.Uuid
+  baseScore    Int
+  voteCount    Int
+  bonusScore   Int
+  totalScore   Int
+  placement    Int?
+  round        Round      @relation(fields: [roundId], references: [id])
+  gamePlayer   GamePlayer @relation(fields: [gamePlayerId], references: [id])
+
+  @@id([roundId, gamePlayerId])
+  @@index([gamePlayerId])
+}
+
+model GameResult {
+  gameId       String     @db.Uuid
+  gamePlayerId String     @db.Uuid
+  totalScore   Int
+  placement    Int?
+  winner       Boolean
+  forfeited    Boolean
+  game         Game       @relation(fields: [gameId], references: [id])
+  gamePlayer   GamePlayer @relation(fields: [gamePlayerId], references: [id])
+
+  @@id([gameId, gamePlayerId])
+  @@index([gamePlayerId])
+}
+
+model ActionReceipt {
+  sessionId String       @db.Uuid
+  actionId  String       @db.Uuid
+  response  Json
+  revision  Int
+  createdAt DateTime     @default(now()) @db.Timestamptz(3)
+  session   GuestSession @relation(fields: [sessionId], references: [id])
+
+  @@id([sessionId, actionId])
+}
+
+model Entitlement {
+  id                  String       @id @default(uuid()) @db.Uuid
+  sessionId           String       @db.Uuid
+  platform            String
+  productId           String
+  storeTransactionRef String       @unique
+  status              String
+  verifiedAt          DateTime     @db.Timestamptz(3)
+  session             GuestSession @relation(fields: [sessionId], references: [id])
+
+  @@index([sessionId])
+}

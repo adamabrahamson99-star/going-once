@@ -1,0 +1,182 @@
+import { useEffect, useRef, useState } from 'react';
+import { Platform, Text, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { captureRef, releaseCapture } from 'react-native-view-shot';
+import * as Sharing from 'expo-sharing';
+import type { PublicSnapshot } from '@going-once/shared';
+import { Button, Card, styles as s } from './table';
+
+type Summary = { id: string; date: string; standings: string[] };
+const key = 'going-once.final-games.v1';
+export function GameExtras({ room, home }: { room: PublicSnapshot | null; home: boolean }) {
+  const [games, save] = useState<Summary[]>([]),
+    [ready, setReady] = useState(false),
+    [error, fail] = useState('');
+  const [panel, open] = useState(''),
+    [selected, select] = useState('');
+  const card = useRef<React.ComponentRef<typeof View>>(null),
+    writes = useRef(Promise.resolve());
+  useEffect(() => {
+    let live = true;
+    AsyncStorage.getItem(key)
+      .then((raw) => {
+        const data: unknown = JSON.parse(raw ?? '[]');
+        if (live && Array.isArray(data))
+          save(
+            data
+              .filter(
+                (g) =>
+                  g &&
+                  typeof g.id === 'string' &&
+                  typeof g.date === 'string' &&
+                  Array.isArray(g.standings) &&
+                  g.standings.every((x: unknown) => typeof x === 'string'),
+              )
+              .slice(0, 20),
+          );
+      })
+      .catch(() => fail('Could not read recent games.'))
+      .finally(() => {
+        if (live) setReady(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+  function persist(next: Summary[]) {
+    save(next);
+    writes.current = writes.current
+      .then(() => AsyncStorage.setItem(key, JSON.stringify(next)))
+      .catch(() => fail('Could not save recent games.'));
+  }
+  useEffect(() => {
+    if (
+      !ready ||
+      room?.phase !== 'GAME_RESULTS' ||
+      !room.revealedResults ||
+      !room.gameId ||
+      games.some((g) => g.id === room.gameId)
+    )
+      return;
+    const standings = [...room.revealedResults.players]
+      .sort((a, b) => (a.overallRank ?? 99) - (b.overallRank ?? 99))
+      .map(
+        (p) =>
+          (p.overallRank ? '#' + p.overallRank : 'Forfeited') +
+          '  ' +
+          (room.players.find((m) => m.id === p.playerId)?.name ?? 'Guest') +
+          '  ·  ' +
+          p.total +
+          ' points',
+      );
+    persist(
+      [{ id: room.gameId, date: new Date(room.serverTime).toISOString(), standings }, ...games].slice(0, 20),
+    );
+  }, [room, ready, games]);
+  const final = room?.phase === 'GAME_RESULTS';
+  const game = games.find((g) => g.id === (final ? room?.gameId : selected));
+  async function share() {
+    if (!game) return;
+    try {
+      if (Platform.OS === 'web') {
+        const canvas = document.createElement('canvas');
+        canvas.width = 760;
+        canvas.height = 130 + 58 * game.standings.length;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw Error();
+        ctx.fillStyle = '#202436';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 40px sans-serif';
+        ctx.fillText('Going Once · Final standings', 32, 65);
+        ctx.font = '28px sans-serif';
+        game.standings.forEach((line, i) => ctx.fillText(line, 32, 130 + i * 58, 690));
+        const link = document.createElement('a');
+        link.download = 'going-once-results.png';
+        link.href = canvas.toDataURL();
+        link.click();
+      } else {
+        if (!(await Sharing.isAvailableAsync())) throw Error();
+        const uri = await captureRef(card, { format: 'png', result: 'tmpfile' });
+        try {
+          await Sharing.shareAsync(uri, { mimeType: 'image/png' });
+        } finally {
+          releaseCapture(uri);
+        }
+      }
+    } catch {
+      fail('Could not share this result image.');
+    }
+  }
+  if (!home && !final) return null;
+  return (
+    <View style={{ gap: 8 }}>
+      {home && (
+        <View style={s.row}>
+          {['How to play', 'Recent games'].map((label) => (
+            <Button
+              key={label}
+              label={label}
+              onPress={() => {
+                open(panel === label ? '' : label);
+                select('');
+              }}
+            />
+          ))}
+        </View>
+      )}
+      {home && panel === 'How to play' && (
+        <Card>
+          <Text style={s.text}>
+            Fill your collection by bidding or passing in turn. Passing takes you out of that lot. Only the
+            winning bidder pays. If everyone passes, the game assigns the item for free.
+          </Text>
+          <Text style={s.text}>
+            Each item has a hidden rating. With voting on, choose another player’s collection. Each vote
+            earned adds 10 points. Unspent money earns no points. The highest combined score wins.
+          </Text>
+        </Card>
+      )}
+      {home && panel === 'Recent games' && (
+        <Card>
+          {games.length === 0 ? (
+            <Text style={s.text}>No completed games on this device yet.</Text>
+          ) : (
+            games.map((g) => (
+              <Button
+                key={g.id}
+                label={new Date(g.date).toLocaleString() + ' · ' + g.standings[0]}
+                onPress={() => select(g.id)}
+              />
+            ))
+          )}
+          {games.length > 0 && (
+            <Button
+              label="Clear local history"
+              onPress={() => {
+                persist([]);
+                select('');
+              }}
+            />
+          )}
+        </Card>
+      )}
+      {game && final && <Button label="View share card" onPress={() => select(game.id)} />}
+      {game && ((final && selected === game.id) || (!final && panel === 'Recent games')) && (
+        <>
+          <View ref={card} collapsable={false} style={s.card}>
+            <Text style={s.title}>Going Once</Text>
+            <Text style={s.muted}>Final standings</Text>
+            {game.standings.map((line, i) => (
+              <Text key={i} style={s.text}>
+                {line}
+              </Text>
+            ))}
+          </View>
+          <Button label="Share result image" onPress={() => void share()} />
+        </>
+      )}
+      {!!error && <Text style={s.error}>{error}</Text>}
+    </View>
+  );
+}

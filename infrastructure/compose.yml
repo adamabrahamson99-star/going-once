@@ -1,0 +1,19 @@
+name: going-once-local
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: going_once
+      POSTGRES_USER: going_once
+      POSTGRES_PASSWORD: going_once_local
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U going_once -d going_once"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+volumes:
+  db-data:

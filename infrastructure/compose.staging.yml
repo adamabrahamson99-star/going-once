@@ -1,0 +1,36 @@
+name: going-once-staging
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: infrastructure/staging.Dockerfile
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Supply the staging connection to db}
+      SESSION_TOKEN_PEPPER: ${SESSION_TOKEN_PEPPER:?Supply a staging secret}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?Supply the HTTPS staging origin}
+    ports:
+      - "127.0.0.1:${STAGING_API_PORT:?Choose a free loopback port}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://localhost:3000/readyz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+    logging:
+      options: {max-size: "10m", max-file: "3"}
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: going_once
+      POSTGRES_USER: going_once
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Supply a staging database password}
+    volumes: ["db-data:/var/lib/postgresql/data"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD","pg_isready","-U","going_once","-d","going_once"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+volumes:
+  db-data:
+
