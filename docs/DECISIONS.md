@@ -9,6 +9,8 @@ Four-character alphanumeric lobby codes. No Timer by default, with 30 seconds an
 
 The owner chose the Marquee theme: cream paper #FFECC9, coral accent #FE704E, ink #21152C, gold #FFC943 and mint #7FC8A9. Headings use an italic serif wordmark, heavy sans and monospace labels. This replaces the proposed dark tokens. The owner chose three layouts: Marquee bidding, the Paddle Wall lobby (Lobby A) and the Ledger collection showcase (Showcase A). The bid controls are arranged as [-5][-1] $amount [+1][+5], and the +10 shortcut is removed. Showing "Free" in place of $0 in the showcase table is a proposed default.
 
+The owner chose to offer the web build as an installable home-screen app now and to make native builds later. The app icon is a proposed design: a coral bidder paddle with "1" on cream, with its source in `apps/mobile/assets/brand/icon.svg`.
+
 The owner chose Landing C, the swinging sign, for the start screen. The "Now auctioning" label, the decorative paddle initials and the "Join with a code" label are proposed copy.
 
 The owner asked for sound and motion across the game. Background music is now on by default and replaces the proposed "music off" default. It is a calm, original lounge loop, and players can turn it off in Preferences. The bidding page shows a row of player paddles in place of the "Leading" line. The current bidder is highlighted, and the leader's paddle reads LEADING. Showing each other player's remaining money under their paddle is a proposed default.

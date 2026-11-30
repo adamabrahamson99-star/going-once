@@ -1,5 +1,13 @@
 # Implementation status
 
+## Installable web app and app icon
+
+Players can add the web build at /play/ to their home screen, and it opens full-screen without browser bars. `apps/mobile/public/index.html` replaces the default web template. It adds the web app manifest, theme color, favicon, Apple touch icon and Apple full-screen tags. The page background is now cream, so there is no white flash while loading. `public/manifest.webmanifest` sets standalone display, portrait orientation and the Marquee colors, and lists regular and maskable icons. All paths are relative, so the same files work at / locally and under /play/ on staging. The server needs no change, because `express.static` already serves the files with the correct types.
+
+`app.json` now uses `userInterfaceStyle: light` for the cream theme and sets the app icon, the Android adaptive icon and the web favicon in preparation for EAS builds. The icon PNGs are rendered from `assets/brand/icon.svg`, whose comment lists every size and scale.
+
+Verification ran `expo config`, lint, the workspace typecheck, 18 tests, the layout, sound and landing browser checks, and Expo exports for Android, iOS and web. A staging-style export with the /play base path was served through `express.static` exactly as the API serves it. The /play request redirected to /play/ and the app rendered. The manifest returned `application/manifest+json`, and all icons returned 200. Chrome's installability check reported no errors in a normal profile. Its only report in an incognito profile is expected there. Adding to the home screen on a real iPhone and Android phone remains a device check.
+
 ## Sound, music and motion pass
 
 `components/TableFeedback.tsx` is now a single `FeedbackProvider` mounted above every screen. Any page can play a cue, and music continues between pages. The lobby and showcase screens had lost the feedback component when they became full-screen layouts. They now get sounds and haptics again. Preferences moved to a v2 storage key that keeps the earlier Sound, Haptics and Reduce motion choices and turns music on. On the web, music waits for the first tap or key press, as browsers require.

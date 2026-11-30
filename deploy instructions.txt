@@ -124,3 +124,20 @@ WHAT THIS DOES NOT COVER
   That is deliberate and needs to be fixed by hand.
 - The first time you run it, check that the "Database backup:" line
   appears.
+
+
+INSTALL ON A PHONE (no browser bars)
+------------------------------------
+Send players to https://going-once.adam-automation.com/play/
+
+iPhone (Safari):
+  Tap the Share button, then "Add to Home Screen", then Add.
+  Open the game from the new Going Once icon. It runs full-screen.
+  (On iOS this only works from Safari.)
+
+Android (Chrome):
+  Open the menu (three dots), tap "Add to Home screen" or
+  "Install app", and confirm. Open it from the Going Once icon.
+
+The installed app updates automatically after each deploy. If it looks
+out of date, close it fully and reopen it.

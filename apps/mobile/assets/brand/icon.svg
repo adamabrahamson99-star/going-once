@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Going Once app icon: a coral bidder paddle raised for lot "1", in the Marquee theme. -->
+  <!-- Source of the PNG icons. To regenerate, render this file with the "mark" scale replaced as listed:
+       assets/icon.png 1024px scale 0.88 · assets/adaptive-icon.png 1024px scale 0.6 with the ground rect removed (transparent)
+       public/icons/icon-192.png 192px 0.88 · public/icons/icon-512.png 512px 0.88 · public/icons/maskable-512.png 512px 0.7
+       public/icons/apple-touch-icon.png 180px 0.84 · public/favicon.png 64px 1.0 -->
+
+  <rect id="ground" width="1024" height="1024" fill="#FFECC9"/>
+  <g id="mark" transform="translate(512 512) scale(1) translate(-512 -512)">
+    <g transform="rotate(-12 512 520)">
+      <rect x="474" y="560" width="76" height="360" rx="20" fill="#21152C"/>
+      <ellipse cx="542" cy="430" rx="300" ry="268" fill="#21152C"/>
+      <ellipse cx="512" cy="400" rx="300" ry="268" fill="#FE704E" stroke="#21152C" stroke-width="30"/>
+      <text x="512" y="400" text-anchor="middle" dominant-baseline="central"
+            font-family="'Segoe UI', system-ui, Arial, sans-serif" font-weight="900" font-size="400"
+            fill="#21152C">1</text>
+    </g>
+  </g>
+</svg>
