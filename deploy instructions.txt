@@ -21,49 +21,18 @@ Before you start
 ssh <you>@<your-hetzner-host>
 
 
-2. DEPLOY (copy and paste the whole block)
-------------------------------------------
-(
-  set -eu
-  repo="$HOME/going-once-repo"
-  staging="$HOME/going-once-staging"
-  site="https://going-once.adam-automation.com"
-  backups="$HOME/going-once-backups"
-  compose() { docker compose -p going-once-staging --env-file "$staging/.env" -f infrastructure/compose.staging.yml -f "$staging/infrastructure/compose.caddy.yml" "$@"; }
+2. DEPLOY
+---------
+Run this one line on the server:
 
-  cd "$repo"
-  git fetch origin main
-  old=$(git rev-parse HEAD); new=$(git rev-parse origin/main)
-  echo "== Deploying $old -> $new"
-  git log --oneline "$old..$new"
+bash ~/going-once-repo/infrastructure/deploy-staging.sh
 
-  if git diff --name-only "$old" "$new" -- infrastructure apps/server/.env.example | grep -q .; then
-    echo "!! Infrastructure or env template changed:"
-    git diff --stat "$old" "$new" -- infrastructure apps/server/.env.example
-    echo "!! Update $staging/.env or the Caddy override if needed."
-    read -r -p "Press Enter to continue, or Ctrl-C to stop: " _ </dev/tty
-  fi
-  git merge --ff-only origin/main
+Do not paste the old multi-line deploy block. Pasting long blocks into a
+terminal can split them, and that broke the health checks on
+2026-11-29. The script is kept in the repository, so fixes to it arrive
+with each deploy.
 
-  running=$(compose ps -q api); test -n "$running"
-  docker tag "$(docker inspect --format '{{.Image}}' "$running")" going-once-api:before-repo-deploy
-
-  mkdir -p "$backups"
-  backup="$backups/going-once-$(date +%Y%m%d-%H%M%S).dump"
-  compose exec -T db pg_dump -U going_once -Fc going_once > "$backup"
-  test -s "$backup"; echo "== Database backup: $backup"
-  ls -1t "$backups"/*.dump | tail -n +11 | xargs -r rm --
-
-  compose build api
-  compose run --rm --no-deps api npm run db:migrate
-  compose up -d --no-deps --wait --wait-timeout 120 api
-
-  curl -fsS "$site/readyz" >/dev/null
-  curl -fsS "$site/play/" | grep -q '/play/_expo/'
-  echo "== Deployed $new and health checks passed"
-)
-----------------------------------------
-What the block does
+What the script does
 - It fetches main and lists the commits that will go live.
 - If anything in infrastructure/ or the env template changed, it shows
   you what and waits for Enter. That gives you time to add new settings
@@ -77,8 +46,8 @@ What the block does
   step does nothing.
 - It swaps in the new container, then checks /readyz and /play/.
 
-If any step fails, the block stops and the current version stays live.
-After you fix the problem, run the block again.
+If any step fails, the script stops and the current version stays live.
+After you fix the problem, run it again.
 
 The success message is: == Deployed <commit> and health checks passed
 
@@ -103,23 +72,12 @@ Notes
   not improvise this step.
 
 
-OPTIONAL: SAVE THE DEPLOY AS A ONE-WORD COMMAND
------------------------------------------------
-1. On the server, run: nano ~/deploy-going-once.sh
-2. On the first line, type: #!/usr/bin/env bash
-3. Paste the deploy block from step 2 underneath, then save and exit.
-4. Run: chmod +x ~/deploy-going-once.sh
-
-After that, every deploy is just:
-~/deploy-going-once.sh
-
-
 WHAT THIS DOES NOT COVER
 ------------------------
 - Phone apps (Expo Go and EAS builds) need their own new builds. This
   procedure updates only the server and the web version at /play/.
 - Changes to the database service or Caddy configuration need their own
-  steps. The block restarts only the api container.
+  steps. The script restarts only the api container.
 - If someone force-pushes main, "git merge --ff-only" stops the deploy.
   That is deliberate and needs to be fixed by hand.
 - The first time you run it, check that the "Database backup:" line
