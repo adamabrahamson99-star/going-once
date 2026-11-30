@@ -62,7 +62,7 @@ ssh <you>@<your-hetzner-host>
   curl -fsS "$site/play/" | grep -q '/play/_expo/'
   echo "== Deployed $new and health checks passed"
 )
-
+----------------------------------------
 What the block does
 - It fetches main and lists the commits that will go live.
 - If anything in infrastructure/ or the env template changed, it shows
