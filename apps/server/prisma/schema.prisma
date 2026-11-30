@@ -22,6 +22,7 @@ model Category {
   packId String    @db.Uuid
   slug   String
   name   String
+  description String?
   active Boolean   @default(true)
   pack   ThemePack @relation(fields: [packId], references: [id])
   items  Item[]
@@ -131,6 +132,7 @@ model Round {
   number               Int
   categoryId           String        @db.Uuid
   categoryNameSnapshot String
+  categoryDescriptionSnapshot String?
   status               String
   privateQueue         Json
   deadline             DateTime?     @db.Timestamptz(3)

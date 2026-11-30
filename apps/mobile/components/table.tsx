@@ -155,6 +155,8 @@ export function BlockCard({
   grow = false,
   rotate,
   shift,
+  flip,
+  padded = true,
 }: {
   children: ReactNode;
   color?: string;
@@ -164,6 +166,10 @@ export function BlockCard({
   rotate?: Animated.AnimatedInterpolation<string>;
   /** Animated horizontal offset, e.g. a lot sliding onto the block. */
   shift?: Animated.AnimatedInterpolation<number>;
+  /** Animated turn around the vertical axis, for flipping the card over. */
+  flip?: Animated.AnimatedInterpolation<string>;
+  /** False lets children reach the card edges, e.g. a full-width banner. */
+  padded?: boolean;
 }) {
   return (
     <Animated.View
@@ -173,7 +179,12 @@ export function BlockCard({
           marginLeft: 2,
           marginRight: 8,
           marginBottom: 8,
-          transform: [{ translateX: shift ?? 0 }, { rotate: rotate ?? tilt + 'deg' }],
+          transform: [
+            { perspective: 900 },
+            { translateX: shift ?? 0 },
+            { rotate: rotate ?? tilt + 'deg' },
+            { rotateY: flip ?? '0deg' },
+          ],
         },
         grow && { flex: 1, minHeight: 0 },
       ]}
@@ -187,7 +198,7 @@ export function BlockCard({
             backgroundColor: color,
             borderWidth: 2,
             borderColor: theme.ink,
-            padding: 14,
+            padding: padded ? 14 : 0,
             alignItems: 'center',
             justifyContent: 'center',
             gap: 8,

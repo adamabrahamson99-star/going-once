@@ -9,7 +9,7 @@ Portrait only, Marquee theme (owner decision, see DECISIONS). Tokens: paper #FFE
 | Join | Six-character code uppercase, validation, errors, resume if credential matches |
 | Lobby | Code copy/share, eight seats, host badge, connection, kick pregame, editable themes/settings host only, start validation |
 | Themes | Sports/Entertainment/Food & Drink free, expansion locked state and purchase/restore; guests read-only |
-| Settings | budget presets/custom, slots, timer/off, rounds, voting toggle; total auction count |
+| Settings | (v2.1) No separate page. Lobby buttons cycle Budget $10–50, Slots 3–5, Timer off/30s/1m and Rounds 1–5; Theme opens a card picker with a scrolling category list per pack. Voting is automatic with 3+ players. |
 | Category reveal | Round number, category, budget reset; short animation |
 | Auction | Round/lot progress, current item, high bid/leader, player cards with balance/slot progress/status, countdown, bid/pass dock; tabs Sets and History |
 | Sets | Every player's item names and prices, empty slots, no rating |

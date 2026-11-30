@@ -172,9 +172,11 @@ export function FeedbackProvider({
       : phase === 'CATEGORY_REVEAL'
         ? 'New category'
         : phase === 'AUCTION_RESOLVED'
-          ? last?.price
-            ? 'Sold'
-            : 'Free allocation'
+          ? last?.reason === 'tossed'
+            ? 'Tossed. Everyone passed'
+            : last?.price
+              ? 'Sold'
+              : 'Free claim'
           : phase === 'SHOWCASE'
             ? 'Collections complete'
             : phase === 'AUCTION_ACTIVE'
@@ -200,7 +202,7 @@ export function FeedbackProvider({
     priorLobby.current = lobby;
     priorAuction.current = a ? { id: a.id, high: a.highBid } : null;
     if (!fresh || !loaded || !foreground || !online || !text) return;
-    let sound: Sound | null = 'cue';
+    let sound: Sound | null = phase === 'AUCTION_RESOLVED' && last?.reason === 'tossed' ? 'down' : 'cue';
     if (phase === 'AUCTION_ACTIVE' && a) {
       if (!before || before.id !== a.id) sound = 'lot';
       else if (a.highBid > before.high) sound = a.leaderId === me ? null : 'bid';

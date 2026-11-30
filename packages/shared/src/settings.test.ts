@@ -1,27 +1,53 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createDefaultLobbySettings, lobbySettingsSchema } from './index.ts';
+import {
+  budgetPresets,
+  createDefaultLobbySettings,
+  lobbySettingsSchema,
+  nextPreset,
+  roundPresets,
+  slotPresets,
+  timerPresets,
+} from './index.ts';
 
-test('the proposed defaults and timer-off setting validate', () => {
+test('the defaults and every preset validate', () => {
   const defaults = createDefaultLobbySettings();
   assert.equal(defaults.turnSeconds, null);
   assert.deepEqual(lobbySettingsSchema.parse(defaults), defaults);
-  assert.equal(lobbySettingsSchema.parse({ ...defaults, turnSeconds: null }).turnSeconds, null);
+  for (const budget of budgetPresets) assert.ok(lobbySettingsSchema.safeParse({ ...defaults, budget }).success);
+  for (const slots of slotPresets) assert.ok(lobbySettingsSchema.safeParse({ ...defaults, slots }).success);
+  for (const turnSeconds of timerPresets) assert.ok(lobbySettingsSchema.safeParse({ ...defaults, turnSeconds }).success);
+  for (const rounds of roundPresets) assert.ok(lobbySettingsSchema.safeParse({ ...defaults, rounds }).success);
 });
 
-test('invalid numbers, duplicate packs and unknown fields are rejected', () => {
+test('values outside the presets, duplicate or empty packs and unknown fields are rejected', () => {
   const defaults = createDefaultLobbySettings();
   for (const change of [
+    { budget: 25 },
+    { budget: 60 },
     { budget: 1.5 },
-    { budget: 1001 },
     { slots: 2 },
-    { turnSeconds: 5 }, { turnSeconds: 10 }, { turnSeconds: 15 }, { turnSeconds: 20 },
-    { rounds: 4 },
+    { slots: 6 },
+    { turnSeconds: 15 },
+    { rounds: 0 },
+    { rounds: 6 },
+    { enabledPackSlugs: [] },
     { enabledPackSlugs: ['sports', 'sports'] },
+    { votingEnabled: true },
     { hostToken: 'private' },
   ]) {
-    assert.equal(lobbySettingsSchema.safeParse({ ...defaults, ...change }).success, false);
+    assert.equal(lobbySettingsSchema.safeParse({ ...defaults, ...change }).success, false, JSON.stringify(change));
   }
+});
+
+test('preset buttons cycle in order and wrap around', () => {
+  assert.deepEqual(
+    [10, 20, 30, 40, 50].map((b) => nextPreset(budgetPresets, b as (typeof budgetPresets)[number])),
+    [20, 30, 40, 50, 10],
+  );
+  assert.equal(nextPreset(slotPresets, 5), 3);
+  assert.deepEqual([nextPreset(timerPresets, null), nextPreset(timerPresets, 30), nextPreset(timerPresets, 60)], [30, 60, null]);
+  assert.equal(nextPreset(roundPresets, 5), 1);
 });
 
 test('callers receive independent defaults', () => {

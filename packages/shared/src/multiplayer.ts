@@ -25,7 +25,8 @@ export const payloads = {
   'lobby:kick': z.strictObject({ targetPlayerId: z.uuid() }),
   'lobby:leave': empty,
   'game:start': empty,
-  'auction:bid': z.strictObject({ amount: z.number().int().positive() }),
+  // Amount 0 is only valid for a player with $0 claiming an unbid lot; the engine enforces that.
+  'auction:bid': z.strictObject({ amount: z.number().int().nonnegative() }),
   'auction:pass': empty,
   'state:sync': empty,
   'session:resume': empty,
@@ -67,7 +68,8 @@ const purchase = z.strictObject({
   auctionId: z.uuid(),
   itemName: z.string(),
   price: z.number().int(),
-  winnerId: z.uuid(),
+  // Null for a tossed lot: every player passed, so nobody receives the item.
+  winnerId: z.uuid().nullable(),
   reason: z.string(),
 });
 export const snapshotSchema = z.strictObject({
@@ -89,6 +91,7 @@ export const snapshotSchema = z.strictObject({
   roundId: z.uuid().nullable(),
   roundIndex: z.number().int().nullable(),
   categoryName: z.string().nullable(),
+  categoryDescription: z.string().nullish(),
   settings: lobbySettingsSchema,
   players: z.array(
     z.strictObject({
@@ -98,6 +101,8 @@ export const snapshotSchema = z.strictObject({
       status,
       seat: z.number().int(),
       balance: z.number().int().nullable(),
+      /** Passes left this round; null outside a round. */
+      passes: z.number().int().nullable(),
       collection: z.array(purchase),
     }),
   ),
@@ -110,6 +115,8 @@ export const snapshotSchema = z.strictObject({
       activePlayerId: z.uuid(),
       turnId: z.string(),
       deadline: z.number().nullable(),
+      /** Players who have passed on this lot. */
+      passedIds: z.array(z.uuid()),
     })
     .nullable(),
   history: z.array(purchase),
@@ -128,6 +135,8 @@ export const snapshotSchema = z.strictObject({
           base: z.number().int(),
           votes: z.number().int(),
           bonus: z.number().int(),
+          /** Leftover dollars counted toward the score. */
+          money: z.number().int(),
           score: z.number().int(),
           rank: z.number().int().nullable(),
           total: z.number().int(),
@@ -139,3 +148,17 @@ export const snapshotSchema = z.strictObject({
     .nullable(),
 });
 export type PublicSnapshot = z.infer<typeof snapshotSchema>;
+
+/** Public theme-pack list for the lobby picker: names only, never items or ratings. */
+export const catalogSchema = z.strictObject({
+  packs: z.array(
+    z.strictObject({
+      slug: z.string(),
+      name: z.string(),
+      /** True for a paid expansion; the host needs the entitlement to start with it. */
+      paid: z.boolean(),
+      categories: z.array(z.string()),
+    }),
+  ),
+});
+export type Catalog = z.infer<typeof catalogSchema>;

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Text, View } from 'react-native';
-import type { Command, PublicSnapshot } from '@going-once/shared';
+import { rules, type Command, type PublicSnapshot } from '@going-once/shared';
 import { Button, Card, styles as s } from './table';
 
 type Props = {
@@ -38,7 +38,8 @@ export function RoundEnd({ room, me, host, locked, send }: Props) {
         ))}
         {selected && (
           <Text style={s.muted}>
-            {selected.base} base + {selected.bonus} vote bonus ?{' '}
+            {selected.base} item points + {selected.bonus} for {selected.votes}{' '}
+            {selected.votes === 1 ? 'vote' : 'votes'} + {selected.money} leftover dollars ·{' '}
             {selected.items.map((i) => i.name + ' ' + i.rating).join(', ')}
           </Text>
         )}
@@ -88,7 +89,7 @@ export function RoundEnd({ room, me, host, locked, send }: Props) {
       </Card>
     );
   }
-  const open = room.settings.votingEnabled && eligible.length >= 2;
+  const open = eligible.length >= rules.minVotingPlayers;
   return (
     <Card>
       <Text style={s.text}>Compare collections</Text>

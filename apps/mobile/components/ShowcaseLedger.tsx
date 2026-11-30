@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Image, Pressable, Text, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
-import type { PublicSnapshot } from '@going-once/shared';
+import { rules, type PublicSnapshot } from '@going-once/shared';
 import { Button, Masthead, styles as s, theme } from './table';
 import { useFeedback } from './TableFeedback';
 
@@ -39,7 +39,8 @@ export function ShowcaseLedger({
   const spent = shown?.collection.reduce((t, x) => t + x.price, 0) ?? 0;
   const rowHeight = bodyHeight / slots;
   const rowFont = !bodyHeight || rowHeight >= 24 ? 14 : rowHeight >= 18 ? 12 : 11;
-  const open = room.settings.votingEnabled && room.players.filter((p) => p.status !== 'departed').length >= 2;
+  // Voting is automatic with 3+ players still in the game; two-player games go straight to scores.
+  const open = room.players.filter((p) => p.status !== 'departed').length >= rules.minVotingPlayers;
   return (
     <View style={{ flex: 1, minHeight: 0, paddingHorizontal: 18, paddingTop: 8, paddingBottom: 10, gap: 10 }}>
       <Masthead

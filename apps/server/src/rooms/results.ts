@@ -1,7 +1,11 @@
-import type { Room, Tx } from './model.ts';
+import { rules } from '@going-once/shared';
+import { requiredVotes, type Room, type Tx } from './model.ts';
 
+// Score = item points + vote points + leftover money (owner decisions, v2.1).
 export function scoreRound(room: Room) {
   const game = room.game!;
+  // With fewer than 3 players left, voting is skipped and no vote points are awarded.
+  const counted = requiredVotes(room) > 0;
   const players = room.members.map((member) => {
     const items = game.round.awards.flatMap((award, i) => {
       if (award.winnerId !== member.id) return [];
@@ -9,15 +13,17 @@ export function scoreRound(room: Room) {
       return [{ name, rating }];
     });
     const base = items.reduce((sum, item) => sum + item.rating, 0);
-    const votes = Object.values(game.ballots ?? {}).filter((id) => id === member.id).length;
-    const bonus = votes * 10;
-    const score = base + bonus;
+    const votes = counted ? Object.values(game.ballots ?? {}).filter((id) => id === member.id).length : 0;
+    const bonus = votes * rules.votePoints;
+    const money = (game.round.seats.find((s) => s.id === member.id)?.balance ?? 0) * rules.moneyPoints;
+    const score = base + bonus + money;
     return {
       playerId: member.id,
       items,
       base,
       votes,
       bonus,
+      money,
       score,
       total: (game.totals?.[member.id] ?? 0) + score,
       eligible: member.status !== 'departed',
@@ -46,6 +52,7 @@ export async function reveal(tx: Tx, room: Room, now: number) {
       baseScore: p.base,
       voteCount: p.votes,
       bonusScore: p.bonus,
+      // Includes leftover money, which has no column of its own.
       totalScore: p.score,
       placement: p.rank,
     })),

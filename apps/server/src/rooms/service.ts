@@ -117,7 +117,8 @@ async function apply(tx: Tx, room: Room, sessionId: string, event: Command, e: E
         : { kind: 'pass', turnId: e.turnId };
     const result = playTurn(game.round, actor.id, cmd, now);
     if (!result.ok) reject(result.error);
-    if (cmd.kind === 'bid' && 'amount' in cmd) {
+    // A $0 claim by a broke player is not a bid; the auction row records its $0 price.
+    if (cmd.kind === 'bid' && 'amount' in cmd && cmd.amount > 0) {
       await tx.bid.create({
         data: {
           auctionId: game.auctionIds[i]!,
@@ -150,15 +151,18 @@ async function apply(tx: Tx, room: Room, sessionId: string, event: Command, e: E
     if (game.round.stage.phase !== 'SHOWCASE') reject('INVALID_PHASE');
     switch (event) {
       case 'voting:open':
-        if (game.afterAuction || !room.settings.votingEnabled || !requiredVotes(room))
-          reject('INVALID_PHASE');
+        if (game.afterAuction || !requiredVotes(room)) reject('INVALID_PHASE');
         game.afterAuction = 'VOTING';
         game.ballots = {};
         return;
       case 'round:reveal':
         if (game.results) reject('INVALID_PHASE');
-        if (room.settings.votingEnabled && requiredVotes(room) !== Object.keys(game.ballots ?? {}).length)
-          reject('VOTING_INCOMPLETE');
+        {
+          // Voting is required with 3+ players still in the game; fewer skip it (no vote points).
+          const need = requiredVotes(room);
+          if (need && (game.afterAuction !== 'VOTING' || need !== Object.keys(game.ballots ?? {}).length))
+            reject('VOTING_INCOMPLETE');
+        }
         await reveal(tx, room, now);
         return;
       case 'round:start':

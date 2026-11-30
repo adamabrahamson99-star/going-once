@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  changePresence, expireDeadline, playTurn, startRound, timerKey,
+  changePresence, expireDeadline, passesOf, playTurn, queueSize, roundComplete, startRound, timerKey,
   type Round, type RoundInput, type Transition,
 } from './auction.ts';
 
@@ -10,7 +10,7 @@ function fixture(count = 3, slots = 3, budget = 10, turnSeconds: RoundInput['set
     roundId: 'round-1',
     settings: { budget, slots, turnSeconds },
     seatIds: Array.from({ length: count }, (_, i) => String.fromCharCode(65 + i)),
-    items: Array.from({ length: count * slots }, (_, i) => ({ id: String(i), name: `Item ${i}`, rating: i })),
+    items: Array.from({ length: queueSize(count, slots) }, (_, i) => ({ id: String(i), name: `Item ${i}`, rating: i % 101 })),
   };
 }
 
@@ -40,9 +40,12 @@ function play(round: Round, actor: string, now: number, amount?: number): Round 
   return accepted(playTurn(round, actor, cmd, now));
 }
 
-test('A01 ascending bids, permanent passes and clockwise rotation from the original anchor', () => {
+const passes = (r: Round) => Object.fromEntries(r.seats.map(s => [s.id, passesOf(s)]));
+
+test('A01 ascending bids, passes that cost one each, and clockwise rotation from the anchor', () => {
   let r = open(fixture(4), 2);
   const initial = r;
+  assert.deepEqual(passes(r), { A: 3, B: 3, C: 3, D: 3 });
   assert.equal(turn(r).activeId, 'C');
   r = play(r, 'C', 2001, 1);
   r = play(r, 'D', 2002);
@@ -54,6 +57,7 @@ test('A01 ascending bids, permanent passes and clockwise rotation from the origi
   r = play(r, 'A', 2006);
   assert.equal(r.stage.phase, 'AUCTION_RESOLVED');
   assert.equal(r.awards[0]?.winnerId, 'C');
+  assert.deepEqual(passes(r), { A: 2, B: 2, C: 3, D: 2 });
   assert.equal(turn(tick(r)).activeId, 'D');
   assert.equal(initial.awards.length, 0);
   assert.equal(turn(initial).highBid, 0);
@@ -90,6 +94,7 @@ test('A03 serialized bid and timeout in either order accept at most one action f
   assert.equal(playTurn(timedOut, 'A', bid, deadline).ok, false);
   assert.equal(turn(timedOut).activeId, 'B');
   assert.deepEqual(turn(timedOut).passed, ['A']);
+  assert.equal(passesOf(timedOut.seats[0]!), 2, 'a timeout with passes left spends one');
   const settled = tick(wonRace);
   const restored: Round = JSON.parse(JSON.stringify(settled));
   assert.equal(expireDeadline(restored, timerKey(wonRace), deadline + 5000).ok, false);
@@ -113,56 +118,99 @@ test('A04 only the final leader pays once, including when a binding bid survives
   assert.equal(tick(r).seats[0]?.balance, 3);
 });
 
-test('A05 forced award finds the first bankrupt seat clockwise, including a departed seat', () => {
-  let r = open(fixture(3, 3, 3));
-  r = tick(play(r, 'A', 2000, 3));
-  r = tick(play(r, 'B', 3000, 3));
-  r = accepted(changePresence(r, 'A', 'departed', 4000));
-  r = play(r, 'C', 4000);
-  assert.deepEqual(r.awards[2], { itemId: '2', winnerId: 'A', price: 0, reason: 'zero-balance' });
-});
-
-test('A06 forced awards choose highest balance and use the rotating anchor for ties', () => {
-  let r = open(fixture(), 1);
+test('P01 when every player passes, the item is tossed and the next one comes up', () => {
+  let r = open(fixture(3), 1);
   r = play(r, 'B', 2000);
   r = play(r, 'C', 2000);
   r = play(r, 'A', 2000);
-  assert.deepEqual(r.awards[0], { itemId: '0', winnerId: 'B', price: 0, reason: 'highest-balance' });
-  r = tick(r); // C spends, so A and B now have the highest balance.
-  r = play(r, 'C', 3000, 4);
+  assert.deepEqual(r.awards, [{ itemId: '0', winnerId: null, price: 0, reason: 'tossed' }]);
+  assert.deepEqual(r.seats.map(s => s.balance), [10, 10, 10], 'nobody pays for a tossed lot');
+  assert.deepEqual(passes(r), { A: 2, B: 2, C: 2 });
+  assert.equal(r.stage.phase, 'AUCTION_RESOLVED');
+  r = tick(r);
+  assert.equal(turn(r).activeId, 'C', 'the anchor still rotates after a toss');
+  r = play(r, 'C', 3000, 1);
   r = play(r, 'A', 3000);
   r = play(r, 'B', 3000);
-  r = tick(r);
-  r = play(r, 'A', 4000);
-  r = play(r, 'B', 4000);
-  r = play(r, 'C', 4000);
-  assert.deepEqual(r.awards[2], { itemId: '2', winnerId: 'A', price: 0, reason: 'highest-balance' });
+  assert.deepEqual(r.awards[1], { itemId: '1', winnerId: 'C', price: 1, reason: 'winning-bid' });
+  assert.equal(r.awards.filter(a => a.winnerId === null).length, 1, 'a tossed item never fills a slot');
 });
 
-test('A06 a poorer anchor loses the free allocation to the richest eligible seat', () => {
-  let r = play(open(), 'A', 2000);
-  r = play(r, 'B', 2000, 4);
-  r = play(r, 'C', 2000);
+test('P02 a player out of passes cannot pass and must bid; a timeout bids the minimum for them', () => {
+  let r = play(open(fixture(2)), 'A', 2000, 3);
+  r.seats[1]!.passes = 0;
+  assert.deepEqual(playTurn(r, 'B', { kind: 'pass', turnId: turn(r).turnId }, 2001), { ok: false, error: 'NO_PASSES' });
   r = tick(r);
-  r = accepted(changePresence(r, 'C', 'departed', 3000));
+  assert.equal(turn(r).activeId, 'A', 'the timeout bid makes B the leader');
+  assert.equal(turn(r).leaderId, 'B');
+  assert.equal(turn(r).highBid, 4);
+  assert.equal(r.seats[1]!.balance, 10, 'no money moves until the lot settles');
+});
+
+test('P03 broke with no passes: the unbid item is theirs for $0 unless someone outbids', () => {
+  let r = open(fixture(2, 3, 5), 0);
+  r = tick(play(r, 'A', 2000, 5)); // A spends everything; B cannot afford to raise.
+  r.seats[0]!.passes = 0;
+  // Next lot starts at B. B passes, so A (broke, no passes) automatically takes it for $0.
   r = play(r, 'B', 3000);
-  r = play(r, 'A', 3000);
-  assert.deepEqual(r.awards[1], { itemId: '1', winnerId: 'C', price: 0, reason: 'highest-balance' });
+  assert.deepEqual(r.awards[1], { itemId: '1', winnerId: 'A', price: 0, reason: 'zero-balance' });
+
+  let outbid = tick(r);
+  outbid.seats[0]!.passes = 0;
+  assert.equal(turn(outbid).activeId, 'B', 'A leads at $0 without taking a turn');
+  assert.equal(turn(outbid).leaderId, 'A');
+  outbid = play(outbid, 'B', 4000, 1);
+  assert.equal(outbid.awards[2]?.winnerId, 'B', 'a $1 bid beats the free claim');
 });
 
-test('A07 bankrupt seats fill exactly once per lot, full seats are skipped and showcase terminates', () => {
-  let r = open(fixture(2, 3, 1));
-  r = tick(play(r, 'A', 2000, 1));
-  r = play(r, 'B', 3000, 1);
-  for (let i = 0; i < 4; i++) {
-    r = tick(r);
-    assert.equal(r.stage.phase, 'AUCTION_RESOLVED');
-    assert.equal(r.awards.length, 3 + i);
+test('P04 broke with passes left: claim for $0 or pass; $0 is only allowed for that case', () => {
+  let r = open(fixture(2, 3, 5), 0);
+  r = tick(play(r, 'A', 2000, 5));
+  r = play(r, 'B', 3000); // B passes on lot 2, so broke A gets a turn.
+  assert.equal(turn(r).activeId, 'A');
+  const claimed = play(r, 'A', 3001, 0);
+  assert.deepEqual(claimed.awards[1], { itemId: '1', winnerId: 'A', price: 0, reason: 'zero-balance' });
+  const tossed = play(r, 'A', 3001);
+  assert.equal(tossed.awards[1]?.reason, 'tossed');
+  assert.equal(passesOf(tossed.seats[0]!), 2);
+
+  const solvent = open(fixture(2));
+  assert.deepEqual(playTurn(solvent, 'A', { kind: 'bid', turnId: turn(solvent).turnId, amount: 0 }, 2000),
+    { ok: false, error: 'INVALID_BID' }, 'a player with money cannot claim for $0');
+});
+
+test('P05 sole solvent seat chooses to bid or pass; the broke seat then claims or passes', () => {
+  const r = tick(play(open(fixture(2, 3, 2)), 'A', 2000, 2));
+  assert.equal(turn(r).activeId, 'B');
+  assert.equal(play(r, 'B', 3000, 1).awards[1]?.price, 1);
+  const passed = play(r, 'B', 3000);
+  assert.equal(turn(passed).activeId, 'A');
+  assert.equal(play(passed, 'A', 3001, 0).awards[1]?.winnerId, 'A');
+  assert.equal(play(passed, 'A', 3001).awards[1]?.winnerId, null);
+});
+
+test('P06 departed seats stop receiving items and the round ends when everyone else is full', () => {
+  let r = open(fixture(2, 3), 0);
+  r = accepted(changePresence(r, 'B', 'departed', 2000));
+  while (r.stage.phase !== 'SHOWCASE') {
+    if (r.stage.phase === 'AUCTION_ACTIVE') {
+      assert.equal(turn(r).activeId, 'A');
+      r = play(r, 'A', 3000, turn(r).highBid + 1);
+    } else r = tick(r);
   }
-  assert.deepEqual(r.awards.map(a => a.winnerId), ['A', 'B', 'A', 'B', 'A', 'B']);
+  assert.deepEqual(r.awards.map(a => a.winnerId), ['A', 'A', 'A']);
+  assert.ok(roundComplete(r));
+});
+
+test('P07 a disconnected seat with no passes is skipped without spending money', () => {
+  let r = open(fixture(2, 3, 10, null), 0);
+  r.seats[0]!.passes = 0;
+  r = accepted(changePresence(r, 'A', 'disconnected', 2500));
   r = tick(r);
-  assert.equal(r.stage.phase, 'SHOWCASE');
-  assert.equal(r.stage.deadline, null);
+  assert.equal(turn(r).activeId, 'B');
+  assert.deepEqual(turn(r).passed, ['A']);
+  assert.equal(turn(r).leaderId, null);
+  assert.equal(r.seats[0]!.balance, 10);
 });
 
 test('A07 permanent departure of every contender abandons with no extra awards', () => {
@@ -175,14 +223,6 @@ test('A07 permanent departure of every contender abandons with no extra awards',
   assert.equal(r.awards.length, 0);
 });
 
-test('A08 sole solvent seat gets a choice to bid or pass', () => {
-  const r = tick(play(open(fixture(2, 3, 2)), 'A', 2000, 2));
-  assert.equal(turn(r).activeId, 'B');
-  assert.equal(play(r, 'B', 3000, 1).awards[1]?.price, 1);
-  assert.equal(play(r, 'B', 3000).awards[1]?.winnerId, 'A');
-  assert.equal(play(r, 'B', 3000).seats[1]?.balance, 2);
-});
-
 function seeded(seed: number) {
   return (limit: number) => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -190,9 +230,9 @@ function seeded(seed: number) {
   };
 }
 
-test('A09 seeded complete rounds cover every seat count and slot count', () => {
+test('A09 seeded complete rounds fill every slot, conserve money and never run out of items', () => {
   for (let count = 2; count <= 8; count++) {
-    for (let slots = 3; slots <= 10; slots++) {
+    for (const slots of [3, 4, 5, 10]) {
       for (let trial = 0; trial < 4; trial++) {
         const random = seeded(count * 10000 + slots * 100 + trial);
         const budget = [1, 10, 50, 1000][trial]!;
@@ -201,7 +241,7 @@ test('A09 seeded complete rounds cover every seat count and slot count', () => {
         let r = startRound(input, now, random);
         let steps = 0;
         while (r.stage.phase !== 'SHOWCASE') {
-          assert.ok(++steps <= count * slots * (count + budget + 2) + 2, 'round must terminate');
+          assert.ok(++steps <= input.items.length * (count + budget + 4) + 2, 'round must terminate');
           if (r.stage.phase !== 'AUCTION_ACTIVE') {
             assert.ok(r.stage.deadline !== null);
             now = r.stage.deadline;
@@ -210,24 +250,29 @@ test('A09 seeded complete rounds cover every seat count and slot count', () => {
           }
           const active = r.seats.find(s => s.id === turn(r).activeId)!;
           const held = r.awards.filter(a => a.winnerId === active.id).length;
-          assert.ok(held < slots && active.balance > r.stage.highBid);
+          assert.ok(held < slots);
+          assert.ok(active.balance > r.stage.highBid || (active.balance === 0 && r.stage.leaderId === null));
           assert.ok(!r.stage.passed.includes(active.id) && active.id !== r.stage.leaderId);
-          const choice = random(5);
+          const choice = random(6);
           if (choice === 0 && r.stage.deadline !== null) {
             now = r.stage.deadline;
             r = tick(r);
-          } else if (choice <= 1) {
+          } else if (choice <= 2 && passesOf(active) > 0) {
             r = play(r, active.id, now);
+          } else if (active.balance === 0) {
+            r = play(r, active.id, now, 0);
           } else {
             const amount = r.stage.highBid + 1 + random(active.balance - r.stage.highBid);
             r = play(r, active.id, now, amount);
           }
         }
-        assert.deepEqual(r.awards.map(a => a.itemId), input.items.map(item => item.id));
+        assert.ok(r.awards.length <= input.items.length);
+        assert.deepEqual(r.awards.map(a => a.itemId), input.items.slice(0, r.awards.length).map(item => item.id));
         for (const seat of r.seats) {
           const wins = r.awards.filter(a => a.winnerId === seat.id);
-          assert.equal(wins.length, slots);
+          assert.equal(wins.length, slots, 'every slot fills before the spare items run out');
           assert.ok(seat.balance >= 0);
+          assert.ok(passesOf(seat) >= 0);
           assert.equal(seat.balance + wins.reduce((sum, a) => sum + a.price, 0), budget);
         }
       }
@@ -254,17 +299,27 @@ test('disconnect grace, earlier configured deadlines and reconnect use the serve
   assert.equal(turn(play(offlineBeforeTurn, 'A', 5000)).deadline, 15000);
 });
 
-test('initialization validates and snapshots seats, settings, item order and ratings', () => {
+test('rounds saved before passes existed still play: missing passes read as a full set', () => {
+  const r = open(fixture(2));
+  for (const seat of r.seats) delete seat.passes;
+  const next = play(r, 'A', 2000);
+  assert.equal(passesOf(next.seats[0]!), 2);
+  assert.equal(passesOf(next.seats[1]!), 3);
+});
+
+test('initialization validates and snapshots seats, settings, item order, ratings and passes', () => {
   const input = fixture();
   const r = startRound(input, 100, () => 2);
   assert.equal(r.stage.deadline, 2100);
   assert.equal(r.initialAnchor, 2);
+  assert.deepEqual(passes(r), { A: 3, B: 3, C: 3 });
+  assert.equal(queueSize(3, 3), 18);
   input.items[0]!.rating = 100;
   input.settings.budget = 100;
   assert.equal(r.items[0]?.rating, 0);
   assert.equal(r.settings.budget, 10);
   assert.throws(() => startRound({ ...input, seatIds: ['A', 'A', 'C'] }, 0));
-  assert.throws(() => startRound({ ...input, items: input.items.slice(1) }, 0));
+  assert.throws(() => startRound({ ...input, items: input.items.slice(0, 8) }, 0));
   input.items[0]!.id = input.items[1]!.id;
   assert.throws(() => startRound(input, 0));
   assert.throws(() => startRound(fixture(), 0, () => -1));

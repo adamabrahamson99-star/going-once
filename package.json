@@ -2,9 +2,15 @@
   "name": "going-once",
   "private": true,
   "version": "0.1.0",
-  "workspaces": ["apps/*", "packages/*"],
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "packageManager": "npm@11.13.0",
-  "engines": { "node": "^24.17.0", "npm": "^11.13.0" },
+  "engines": {
+    "node": "^24.17.0",
+    "npm": "^11.13.0"
+  },
   "scripts": {
     "dev:mobile": "npm run start --workspace @going-once/mobile --",
     "dev:server": "npm run dev --workspace @going-once/server",
@@ -12,7 +18,7 @@
     "db:migrate": "npm run db:migrate --workspace @going-once/server",
     "lint": "eslint . --max-warnings=0",
     "typecheck": "npm run typecheck --workspaces",
-    "test": "node --test packages/shared/src/settings.test.ts apps/server/src/app.test.ts packages/game-engine/src/auction.test.ts",
+    "test": "node --test packages/shared/src/settings.test.ts apps/server/src/app.test.ts apps/server/src/rooms/results.test.ts packages/game-engine/src/auction.test.ts",
     "test:multiplayer": "node --test apps/server/src/multiplayer.integration.test.ts"
   },
   "devDependencies": {
@@ -23,7 +29,11 @@
     "typescript-eslint": "8.74.0"
   },
   "overrides": {
-    "@expo/fingerprint": { "minimatch": "11.0.9" },
-    "@prisma/config": { "effect": "3.22.1" }
+    "@expo/fingerprint": {
+      "minimatch": "11.0.9"
+    },
+    "@prisma/config": {
+      "effect": "3.22.1"
+    }
   }
 }

@@ -1,6 +1,29 @@
 # Decision record and unresolved inputs
 User-confirmed requirements are captured throughout the specs. Proposed implementation defaults are not user-confirmed: exact color tokens/tagline; 3–10 slots/default 5; $50/default 15s/one round/voting on; custom budget 1–1000; minimum bid/raise $1; first lot random anchor; 30/40/30 bands and sparse-band fallback; 10s disconnect turn grace, 120s permanent departure, ballot invalidation on departure, skip voting when <2 eligible; 30min empty lobby expiration, 24h server recovery retention, 20 local recent results; host entitlement sharing; nonconsumable purchases; music off; exact technical libraries beyond React Native/Expo/TypeScript; proposed latency/load target. These defaults resolve ambiguities without blocking implementation and may be revised through playtesting. Mandatory voting remains strict for eligible players; no host skip. No real catalog, reviewed ratings, avatar/audio assets, trademark clearance, purchase prices, domain, server specs, credentials or store IDs supplied. These are release inputs, not invented deliverables. This kit specifies software; no application code, infrastructure changes or executed gameplay tests are claimed.
 
+## v2.1 owner decisions (2026-11-30)
+
+The following are confirmed by the owner:
+- 3 passes per player, reset each round. Every pass costs one, and with none left a player must bid.
+- An all-pass lot is tossed and replaced; nobody receives it.
+- Items are drawn mostly good (55% good, 35% medium, 10% poor).
+- Leftover money counts toward the score, and each vote is worth 25 points.
+- Voting happens only with 3 or more players.
+- Settings are tap-to-cycle presets: budget $10–$50, slots 3–5, timer off / 30 s / 1 min, rounds 1–5.
+- The theme picker uses cards that mix several packs.
+- The lot card flips to show every player's collection.
+- New content is drafted later.
+
+The following are proposed defaults, flagged for review:
+- Leftover money counts at $1 = 1 point, and items are drawn 55 / 35 / 10.
+- A broke player can take an unbid lot free or spend a pass. With no passes, they take it automatically.
+- When the timer runs out with no passes left, it bids the minimum for the player. A disconnected player is skipped without spending money.
+- A player who leaves stops receiving items.
+- The theme picker lists only categories with enough items for the smallest game (12).
+- The host removes a player by tapping their paddle.
+
+The 6 proposed expansion packs and the 10 categories per pack are listed in `docs/Going Once catalog.xlsx` for review. No items or scores are drafted yet.
+
 ## v1.1 owner decisions
 
 Four-character alphanumeric lobby codes. No Timer by default, with 30 seconds and 60 seconds available. Core play stays on a single surface without paging. The private catalog review lists provisional editorial scores.

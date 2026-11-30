@@ -138,12 +138,14 @@ export function GameExtras({
       {home && current === 'How to play' && (
         <Card>
           <Text style={s.text}>
-            Fill your collection by bidding or passing in turn. Passing takes you out of that lot. Only the
-            winning bidder pays. If everyone passes, the game assigns the item for free.
+            Fill your collection by bidding or passing in turn. You get 3 passes each round, and a pass takes
+            you out of that lot. Once your passes are gone you must bid. Only the winning bidder pays. If
+            everyone passes, the item is tossed and a new one comes up.
           </Text>
           <Text style={s.text}>
-            Each item has a hidden rating. With voting on, choose another player’s collection. Each vote
-            earned adds 10 points. Unspent money earns no points. The highest combined score wins.
+            Each item has a hidden rating. Your score is your items’ ratings, plus 25 points for every vote
+            your collection gets, plus  = 1 point for money you didn’t spend. Voting happens with 3 or more
+            players. The highest combined score wins.
           </Text>
         </Card>
       )}

@@ -40,20 +40,13 @@ For local phone play, bind the development server to the PC's LAN address or set
 
 ## Importing a catalog
 
-The importer reads `DATABASE_URL` from the server environment. Use nested JSON to define packs, categories and items. A JSON catalog contains a `packs` array. Each pack and category has a slug, display name and boolean active flag. Each category contains items with a stable UUID, name, integer rating from 0 through 100 and boolean active flag. The fixture generator below demonstrates the full shape.
+The importer reads `DATABASE_URL` from the server environment. Use nested JSON to define packs, categories and items. A JSON catalog contains a `packs` array. Each pack and category has a slug, display name and boolean active flag. Each category contains items with a stable UUID, name, integer rating from 0 through 100 and boolean active flag. The synthetic fixture generator demonstrates the full shape.
 
 CSV imports update items in existing categories. Use the header `pack_slug,category_slug,item_id,item_name,rating,active`, UTF-8, and literal `true` or `false` values. An omitted record is retained. Set its active flag to false to deactivate it. Each import runs in a single transaction. Dry runs check database constraints and roll back.
 
-To populate a **local practice database**, generate synthetic data with the following PowerShell commands from the workspace root. Set `DATABASE_URL` to the intended local database and run `npm run db:migrate` first.
+Run `npm run db:migrate` against the local database to install the scored catalog. New games use the three theme packs immediately. The synthetic generator in tests/fixtures/catalog.mjs is available for isolated test databases.
 
-```powershell
-$fixture = Join-Path ([IO.Path]::GetTempPath()) 'going-once-practice.json'
-[IO.File]::WriteAllText($fixture, (node tests/fixtures/catalog.mjs))
-npm.cmd run content:import -w @going-once/server -- --file "$fixture" --version practice-1 --dry-run
-npm.cmd run content:import -w @going-once/server -- --file "$fixture" --version practice-1
-```
-
-For a device playtest, open the same Expo preview on both phones. Host on the first phone and join with its four-character code on the second. Select three slots for a six-lot round. Bid or pass in turn, visit Sets and History, and check that both players see the same purchases and final showcase. With voting enabled, the host opens voting and each guest confirms a vote for another collection. Once all eligible guests vote, reveal the standings. In a multi-round game the host starts the next round. After the final reveal, return to the lobby for a rematch.
+For a device playtest, open the same Expo preview on both phones. Host on the first phone and join with its four-character code on the second. Select three slots per player. Bid or pass in turn, visit Sets and History, and check that both players see the same purchases and final showcase. With voting enabled, the host opens voting and each guest confirms a vote for another collection. Once all eligible guests vote, reveal the standings. In a multi-round game the host starts the next round. After the final reveal, return to the lobby for a rematch.
 
 ### Multiplayer acceptance tests
 

@@ -1,6 +1,18 @@
-import type { ReactNode } from 'react';
-import { Animated, Image, Text, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
-import type { PublicSnapshot } from '@going-once/shared';
+import { useState, type ReactNode } from 'react';
+import { Animated, Image, Pressable, Text, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
+import {
+  budgetPresets,
+  nextPreset,
+  roundPresets,
+  rules,
+  slotPresets,
+  timerPresets,
+  type Catalog,
+  type LobbySettings,
+  type PublicSnapshot,
+} from '@going-once/shared';
+import { packLabel } from '../services/catalog';
+import { ThemePicker } from './ThemePicker';
 import { BlockCard, Button, Masthead, fonts, styles as s, theme } from './table';
 import { useFeedback } from './TableFeedback';
 import { sway, useOscillator } from './motion';
@@ -30,7 +42,10 @@ export function LobbyPaddles({
   leave,
   copy,
   share,
-  settings,
+  update,
+  kick,
+  catalog,
+  catalogFailed,
   start,
 }: {
   room: PublicSnapshot;
@@ -42,23 +57,62 @@ export function LobbyPaddles({
   leave: () => void;
   copy: () => void;
   share: () => void;
-  settings: () => void;
+  /** Host only: save new lobby settings. */
+  update: (settings: LobbySettings) => void;
+  /** Host only: remove a player from the lobby (the caller confirms). */
+  kick: (player: PublicSnapshot['players'][number]) => void;
+  catalog: Catalog | null;
+  catalogFailed: boolean;
   start: () => void;
 }) {
   const compact = useWindowDimensions().height < 720;
-  const { still } = useFeedback();
+  const { still, play } = useFeedback();
+  const [themesOpen, openThemes] = useState(false);
   const signSway = useOscillator(still, 3000);
   const head = compact ? { w: 46, h: 40, img: 30, stick: 12 } : { w: 58, h: 52, img: 38, stick: 22 };
   const bySeat = [...room.players].sort((a, b) => a.seat - b.seat);
   const seats = Array.from({ length: SEATS }, (_, i) => bySeat[i] ?? null);
   const ready = room.players.filter((p) => p.status === 'connected').length;
   const cfg = room.settings;
-  const facts: [string, string][] = [
-    ['Budget', '$' + cfg.budget],
-    ['Slots', String(cfg.slots)],
-    ['Timer', cfg.turnSeconds === null ? 'Off' : cfg.turnSeconds + 's'],
-    ['Rounds', String(cfg.rounds)],
+  const active = room.players.filter((p) => p.status !== 'departed').length;
+  const themeValue =
+    cfg.enabledPackSlugs.length === 1 ? packLabel(cfg.enabledPackSlugs[0]!, catalog) : cfg.enabledPackSlugs.length + ' packs';
+  // Each button cycles its own presets; Theme opens the picker.
+  const controls: { key: string; value: string; press: () => void; hint: string }[] = [
+    { key: 'Theme', value: themeValue, press: () => openThemes(true), hint: 'Opens the theme picker' },
+    {
+      key: 'Budget',
+      value: '$' + cfg.budget,
+      press: () => update({ ...cfg, budget: nextPreset(budgetPresets, cfg.budget) }),
+      hint: 'Cycles $10 to $50',
+    },
+    {
+      key: 'Slots',
+      value: String(cfg.slots),
+      press: () => update({ ...cfg, slots: nextPreset(slotPresets, cfg.slots) }),
+      hint: 'Cycles 3 to 5 items each',
+    },
+    {
+      key: 'Timer',
+      value: cfg.turnSeconds === null ? 'Off' : cfg.turnSeconds === 60 ? '1m' : cfg.turnSeconds + 's',
+      press: () => update({ ...cfg, turnSeconds: nextPreset(timerPresets, cfg.turnSeconds) }),
+      hint: 'Cycles off, 30 seconds, 1 minute',
+    },
+    {
+      key: 'Rounds',
+      value: String(cfg.rounds),
+      press: () => update({ ...cfg, rounds: nextPreset(roundPresets, cfg.rounds) }),
+      hint: 'Cycles 1 to 5 rounds',
+    },
   ];
+  const toggleTheme = (slug: string) => {
+    const on = cfg.enabledPackSlugs.includes(slug);
+    if (on && cfg.enabledPackSlugs.length === 1) return;
+    update({
+      ...cfg,
+      enabledPackSlugs: on ? cfg.enabledPackSlugs.filter((x) => x !== slug) : [...cfg.enabledPackSlugs, slug],
+    });
+  };
   return (
     <View style={{ flex: 1, minHeight: 0, paddingHorizontal: 18, paddingTop: 8, paddingBottom: 10, gap: compact ? 7 : 10 }}>
       <Masthead label={compact ? 'Lobby' : 'Private lobby'} leave={leave} locked={locked} />
@@ -135,13 +189,18 @@ export function LobbyPaddles({
                       ? 'Left'
                       : 'Reconnecting'
                     : '';
+            const removable = host && !!p && p.id !== me;
             return (
-              <View
+              <Pressable
                 key={p?.id ?? 'open' + i}
                 accessible
+                accessibilityRole={removable ? 'button' : undefined}
                 accessibilityLabel={
                   p ? 'Seat ' + (i + 1) + ', ' + p.name + (tag ? ', ' + tag : '') : 'Seat ' + (i + 1) + ', open'
                 }
+                accessibilityHint={removable ? 'Remove this player from the lobby' : undefined}
+                disabled={!removable || locked}
+                onPress={() => p && kick(p)}
                 style={{ width: '25%', alignItems: 'center', opacity: !p ? 0.7 : away ? 0.55 : 1 }}
               >
                 <SwayingPaddle tilt={tilts[i]!} index={i} still={p ? still : true}>
@@ -182,42 +241,61 @@ export function LobbyPaddles({
                   {p ? p.name : 'Open'}
                 </Text>
                 <Text style={[s.mono, { fontSize: 9, minHeight: 12 }]}>{tag}</Text>
-              </View>
+              </Pressable>
             );
           })}
         </View>
       </View>
 
-      {compact ? (
-        <Text numberOfLines={1} style={[s.mono, { fontSize: 10 }]}>
-          {facts.map(([k, v]) => k + ' ' + v).join(' · ')} · Voting {cfg.votingEnabled ? 'on' : 'off'}
-        </Text>
-      ) : (
-      <>
       <View
         style={{ flexDirection: 'row', borderWidth: 1.5, borderColor: theme.ink, borderRadius: 8, overflow: 'hidden' }}
       >
-        {facts.map(([k, v], i) => (
-          <View
-            key={k}
-            style={{
-              flex: 1,
-              alignItems: 'center',
-              paddingVertical: 6,
-              borderLeftWidth: i ? 1.5 : 0,
-              borderColor: theme.ink,
-            }}
-          >
-            <Text style={[s.mono, { fontSize: 9 }]}>{k}</Text>
-            <Text style={[s.text, { fontSize: 14, fontWeight: '800' }]}>{v}</Text>
-          </View>
-        ))}
+        {controls.map((c, i) => {
+          const enabled = c.key === 'Theme' || (host && !locked);
+          return (
+            <Pressable
+              key={c.key}
+              accessibilityRole="button"
+              accessibilityLabel={c.key + ', ' + c.value}
+              accessibilityHint={host ? c.hint : c.key === 'Theme' ? 'Shows the themes the host picked' : undefined}
+              disabled={!enabled}
+              onPress={() => {
+                play('tap');
+                c.press();
+              }}
+              style={({ pressed }) => ({
+                flex: c.key === 'Theme' ? 1.5 : 1,
+                minHeight: 46,
+                alignItems: 'center',
+                justifyContent: 'center',
+                paddingHorizontal: 2,
+                borderLeftWidth: i ? 1.5 : 0,
+                borderColor: theme.ink,
+                backgroundColor: pressed ? theme.stripe : 'transparent',
+              })}
+            >
+              <Text style={[s.mono, { fontSize: 9 }]}>{c.key}</Text>
+              <Text numberOfLines={1} style={[s.text, { fontSize: compact ? 13 : 14, fontWeight: '800' }]}>
+                {c.value}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
       <Text numberOfLines={1} style={[s.mono, { fontSize: 10 }]}>
-        Voting {cfg.votingEnabled ? 'on' : 'off'} · {cfg.enabledPackSlugs.map((x) => x.replace('-', ' & ')).join(', ')}
+        {active >= rules.minVotingPlayers
+          ? 'Voting on · ' + rules.passesPerRound + ' passes each round'
+          : 'Voting needs ' + rules.minVotingPlayers + '+ players · ' + rules.passesPerRound + ' passes each round'}
       </Text>
-      </>
-      )}
+      <ThemePicker
+        open={themesOpen}
+        close={() => openThemes(false)}
+        catalog={catalog}
+        failed={catalogFailed}
+        selected={cfg.enabledPackSlugs}
+        editable={host && !locked}
+        toggle={toggleTheme}
+      />
 
       {!!message && (
         <Text accessibilityRole="alert" style={s.error}>
@@ -225,10 +303,7 @@ export function LobbyPaddles({
         </Text>
       )}
       {host ? (
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Button flex={1} label="Settings" disabled={locked} onPress={settings} />
-          <Button flex={2} selected label="Start auction" disabled={locked || ready < 2} onPress={start} />
-        </View>
+        <Button selected label="Start auction" disabled={locked || ready < 2} onPress={start} />
       ) : (
         <View style={[s.button, { borderStyle: 'dashed' }]}>
           <Text style={s.label}>Waiting for the host to start</Text>

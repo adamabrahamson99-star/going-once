@@ -1,8 +1,9 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
-import type { ErrorRequestHandler } from 'express';
+import type { ErrorRequestHandler, RequestHandler } from 'express';
 import { Server, type Socket } from 'socket.io';
-import { envelopeSchema, payloads, type Ack, type Command } from '@going-once/shared';
+import { queueSize } from '@going-once/game-engine';
+import { envelopeSchema, payloads, type Ack, type Catalog, type Command } from '@going-once/shared';
 import type { PrismaClient } from './generated/prisma/client.ts';
 import { createApp } from './app.ts';
 import { project, Rejection, type Room } from './rooms/model.ts';
@@ -63,17 +64,22 @@ export async function multiplayer(
     });
     return guest[0] ?? null;
   }
-  app.use('/sessions', (req,res,next) => {
-    const origin=req.get('origin');
-    if(origin && options.origins?.includes(origin)) {
+  const allowOrigin = (methods: string): RequestHandler => (req, res, next) => {
+    const origin = req.get('origin');
+    if (origin && options.origins?.includes(origin)) {
       res.vary('Origin');
-      res.set('Access-Control-Allow-Origin',origin);
-      res.set('Access-Control-Allow-Headers','Authorization, Content-Type');
-      res.set('Access-Control-Allow-Methods','POST, OPTIONS');
-      if(req.method==='OPTIONS'){res.sendStatus(204);return;}
+      res.set('Access-Control-Allow-Origin', origin);
+      res.set('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+      res.set('Access-Control-Allow-Methods', methods);
+      if (req.method === 'OPTIONS') {
+        res.sendStatus(204);
+        return;
+      }
     }
     next();
-  });
+  };
+  app.use('/sessions', allowOrigin('POST, OPTIONS'));
+  app.use('/catalog', allowOrigin('GET, OPTIONS'));
   app.post('/sessions', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     if (!limits.allow('create:' + req.socket.remoteAddress, 30, now())) {
@@ -96,6 +102,43 @@ export async function multiplayer(
       return;
     }
     res.json({ ok: true });
+  });
+  // Theme picker: pack and category names only. Never items, ratings or future draws.
+  app.get('/catalog/packs', async (req, res) => {
+    res.set('Cache-Control', 'public, max-age=60');
+    if (!limits.allow('catalog:' + req.socket.remoteAddress, 60, now())) {
+      res.status(429).json({ errorCode: 'RATE_LIMITED' });
+      return;
+    }
+    const packs = await db.themePack.findMany({
+      where: { active: true },
+      select: {
+        slug: true,
+        name: true,
+        entitlementKey: true,
+        categories: {
+          where: { active: true },
+          select: { name: true, _count: { select: { items: { where: { active: true } } } } },
+        },
+      },
+    });
+    // List only categories large enough for the smallest game (2 players, 3 slots).
+    const smallest = queueSize(2, 3);
+    const body: Catalog = {
+      packs: packs
+        .map((p) => ({
+          slug: p.slug,
+          name: p.name,
+          paid: p.entitlementKey !== null,
+          categories: p.categories
+            .filter((c) => c._count.items >= smallest)
+            .map((c) => c.name)
+            .sort((a, b) => a.localeCompare(b)),
+        }))
+        .filter((p) => p.categories.length)
+        .sort((a, b) => Number(a.paid) - Number(b.paid) || a.name.localeCompare(b.name)),
+    };
+    res.json(body);
   });
   const unavailable: ErrorRequestHandler = (_error, _req, res, next) => {
     if (res.headersSent) {

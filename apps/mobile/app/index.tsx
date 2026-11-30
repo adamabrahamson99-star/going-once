@@ -24,7 +24,7 @@ import { GameExtras } from '../components/GameExtras';
 import { avatars } from '../components/avatars';
 import { RoundEnd } from '../components/RoundEnd';
 import { AuctionDock } from '../components/AuctionDock';
-import { LobbyEditor } from '../components/LobbySettings';
+import { useCatalog } from '../services/catalog';
 import { Button, Card, Field, styles as s, theme } from '../components/table';
 import { LobbyPaddles } from '../components/LobbyPaddles';
 import { ShowcaseLedger } from '../components/ShowcaseLedger';
@@ -34,7 +34,9 @@ type Connection = Awaited<ReturnType<typeof connectGuest>>;
 const avatarFor = (id: string) => avatars[avatarIds.indexOf(id)] ?? avatars[0]!;
 const errors: Record<string, string> = {
   INELIGIBLE_CONTENT:
-    'The selected packs need more eligible categories or items. Choose other settings or import a catalog.',
+    'The chosen themes do not have enough categories for that many rounds. Add a theme or lower Rounds.',
+  NO_PASSES: 'You have no passes left this round. Make a bid.',
+  NOT_ENOUGH_PLAYERS: 'At least two connected players are needed to start.',
   ALREADY_VOTED: 'Your vote is already locked.',
   INVALID_TARGET: 'Choose another eligible player.',
   VOTING_INCOMPLETE: 'Waiting for all required votes.',
@@ -62,8 +64,8 @@ export default function Home() {
   const [room, setRoom] = useState<PublicSnapshot | null>(null),
     [me, setMe] = useState(''),
     [avatarOpen, pickAvatar] = useState(false),
-    [editing, edit] = useState(false),
     [panel, setPanel] = useState<LandingPanel>('');
+  const { catalog, failed: catalogFailed } = useCatalog(api);
   const [time, setTime] = useState(Date.now()),
     offset = useRef(0),
     active = useRef(''),
@@ -74,7 +76,6 @@ export default function Home() {
     active.current = id;
     setMe(player);
     setRoom(snapshots.current.get(id) ?? null);
-    edit(false);
     pickAvatar(false);
     setMode('home');
   }
@@ -181,7 +182,6 @@ export default function Home() {
         if (Platform.OS !== 'web')
           await SecureStore.setItemAsync(profileKey, JSON.stringify({ name, avatar }));
       }
-      if (event === 'lobby:updateSettings') edit(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Connection interrupted.');
     } finally {
@@ -252,7 +252,7 @@ export default function Home() {
               avatar={avatarFor}
             />
           </>
-        ) : room && lobby && !editing ? (
+        ) : room && lobby ? (
           <LobbyPaddles
             room={room}
             me={me}
@@ -263,7 +263,19 @@ export default function Home() {
             leave={leave}
             copy={copyCode}
             share={shareCode}
-            settings={() => edit(true)}
+            update={(settings) => void command('lobby:updateSettings', settings)}
+            kick={(player) => {
+              const remove = () => void command('lobby:kick', { targetPlayerId: player.id });
+              if (Platform.OS === 'web') {
+                if (window.confirm('Remove ' + player.name + ' from the lobby?')) remove();
+              } else
+                Alert.alert('Remove ' + player.name + '?', 'They can rejoin with the room code.', [
+                  { text: 'Keep' },
+                  { text: 'Remove', style: 'destructive', onPress: remove },
+                ]);
+            }}
+            catalog={catalog}
+            catalogFailed={catalogFailed}
             start={() => void command('game:start', {})}
           />
         ) : room && showcase ? (
@@ -382,25 +394,6 @@ export default function Home() {
                 <Button label="Back" onPress={() => setMode('home')} />
               </Card>
             )}
-            {room && editing && lobby && (
-              <ScrollView keyboardShouldPersistTaps="handled">
-                <LobbyEditor
-                  initial={room.settings}
-                  busy={locked}
-                  save={(v) => void command('lobby:updateSettings', v)}
-                />
-                <Button label="Cancel" onPress={() => edit(false)} />
-                {room.players
-                  .filter((p) => p.id !== me)
-                  .map((p) => (
-                    <Button
-                      key={p.id}
-                      label={'Remove ' + p.name}
-                      onPress={() => void command('lobby:kick', { targetPlayerId: p.id })}
-                    />
-                  ))}
-              </ScrollView>
-            )}
             {room && !lobby && room.phase !== 'ABANDONED' && (
               <RoundEnd
                 room={room}
@@ -425,6 +418,7 @@ export default function Home() {
             key={a.turnId}
             high={a.highBid}
             balance={mine.balance ?? 0}
+            passes={mine.passes ?? 0}
             locked={locked || expired}
             play={play}
           />

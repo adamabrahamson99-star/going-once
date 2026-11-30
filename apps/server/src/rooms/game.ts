@@ -1,5 +1,5 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import { startRound, type RoundInput } from '@going-once/game-engine';
+import { queueSize, startRound, type RoundInput } from '@going-once/game-engine';
 import { json, reject, type Game, type Room, type Tx } from './model.ts';
 
 function shuffle<T>(items: T[], random: (max: number) => number = randomInt) {
@@ -17,14 +17,17 @@ export function draw(items: RoundInput['items'], count: number, random: (max: nu
     items.filter((i) => i.rating >= 50 && i.rating < 80),
     items.filter((i) => i.rating < 50),
   ];
-  // Integer numerators avoid rounding ambiguity. Equal remainders prefer high, medium, low.
-  const targets = [3 * count, 4 * count, 3 * count];
-  const quotas = bands.map((band, i) => Math.min(band.length, Math.floor(targets[i]! / 10)));
+  // Owner decision (v2.1): favor good items so players want to bid. Percent weights for
+  // good (80+), medium (50–79) and poor (under 50). Integer numerators avoid rounding ambiguity;
+  // equal remainders prefer good, medium, poor.
+  const weights = [55, 35, 10];
+  const targets = weights.map((w) => w * count);
+  const quotas = bands.map((band, i) => Math.min(band.length, Math.floor(targets[i]! / 100)));
   while (quotas.reduce((a, b) => a + b, 0) < count) {
     let best = -1;
     for (let i = 0; i < bands.length; i++) {
       if (quotas[i]! >= bands[i]!.length) continue;
-      if (best < 0 || targets[i]! - 10 * quotas[i]! > targets[best]! - 10 * quotas[best]!) best = i;
+      if (best < 0 || targets[i]! - 100 * quotas[i]! > targets[best]! - 100 * quotas[best]!) best = i;
     }
     quotas[best] = quotas[best]! + 1;
   }
@@ -37,7 +40,8 @@ export function draw(items: RoundInput['items'], count: number, random: (max: nu
 export async function beginGame(tx: Tx, room: Room, now: number) {
   const players = room.members.filter((m) => m.status === 'connected');
   if (players.length < 2) reject('NOT_ENOUGH_PLAYERS');
-  const count = players.length * room.settings.slots;
+  // One item per slot plus spares that replace tossed lots.
+  const count = queueSize(players.length, room.settings.slots);
   const host = players.find((member) => member.id === room.host);
   if (!host) reject('NOT_HOST');
   const grants = await tx.entitlement.findMany({
@@ -62,6 +66,7 @@ export async function beginGame(tx: Tx, room: Room, now: number) {
     select: {
       id: true,
       name: true,
+      description: true,
       items: { where: { active: true }, select: { id: true, name: true, rating: true } },
     },
   });
@@ -84,6 +89,7 @@ export async function beginGame(tx: Tx, room: Room, now: number) {
         number: i + 1,
         categoryId: category.id,
         categoryNameSnapshot: category.name,
+        categoryDescriptionSnapshot: category.description,
         status: i ? 'PENDING' : 'CATEGORY_REVEAL',
         privateQueue: json(items),
       },
@@ -92,7 +98,7 @@ export async function beginGame(tx: Tx, room: Room, now: number) {
     const low = items.filter((item) => item.rating < 50).length;
     console.info('Catalog draw', { roundId, low, medium: items.length - low - high, high });
     if (i > 0) continue;
-    await activateRound(tx, room, id, roundId, 1, category.name, items, seats, now, {});
+    await activateRound(tx, room, id, roundId, 1, category.name, category.description, items, seats, now, {});
   }
 }
 
@@ -108,6 +114,7 @@ export async function nextRound(tx: Tx, room: Room, now: number) {
     pending.id,
     number,
     pending.categoryNameSnapshot,
+    pending.categoryDescriptionSnapshot,
     pending.privateQueue as RoundInput['items'],
     seats,
     now,
@@ -122,6 +129,7 @@ async function activateRound(
   roundId: string,
   number: number,
   categoryName: string,
+  categoryDescription: string | null,
   items: RoundInput['items'],
   seats: { id: string; memberId: string }[],
   now: number,
@@ -165,6 +173,7 @@ async function activateRound(
     number,
     totals,
     category: categoryName,
+    categoryDescription,
     round,
     roundPlayers,
     auctionIds: auctions.map((a) => a.id),
@@ -186,9 +195,14 @@ export async function saveGame(tx: Tx, previous: Game | null, game: Game, now: n
   }
   for (let i = previous?.round.awards.length ?? 0; i < round.awards.length; i++) {
     const a = round.awards[i]!;
+    const auctionId = auctionIds[i]!;
+    if (a.winnerId === null) {
+      // Every player passed: the lot is tossed and fills nobody's slot.
+      await tx.auction.update({ where: { id: auctionId }, data: { reason: a.reason, status: 'TOSSED' } });
+      continue;
+    }
     const playerId = roundPlayers[a.winnerId]!;
     const item = round.items[i]!;
-    const auctionId = auctionIds[i]!;
     await tx.auction.update({
       where: { id: auctionId },
       data: { winnerId: playerId, price: a.price, reason: a.reason, status: 'RESOLVED' },
@@ -213,5 +227,9 @@ export async function saveGame(tx: Tx, previous: Game | null, game: Game, now: n
     (previous?.round.stage.phase !== phase || previous.round.awards.length !== round.awards.length)
   ) {
     await tx.auction.update({ where: { id: auctionIds[round.awards.length]! }, data: { status: 'ACTIVE' } });
+  }
+  if (phase === 'SHOWCASE' && previous?.round.stage.phase !== 'SHOWCASE') {
+    // Spare items queued to replace tossed lots that were never needed.
+    await tx.auction.updateMany({ where: { roundId: round.roundId, status: 'PENDING' }, data: { status: 'UNUSED' } });
   }
 }

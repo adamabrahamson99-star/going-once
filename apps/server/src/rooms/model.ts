@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
-import { changePresence, type Round } from '@going-once/game-engine';
-import type { LobbySettings, PublicSnapshot } from '@going-once/shared';
+import { changePresence, passesOf, type Round } from '@going-once/game-engine';
+import { rules, type LobbySettings, type PublicSnapshot } from '@going-once/shared';
 import type { Prisma } from '../generated/prisma/client.ts';
 
 export type Tx = Prisma.TransactionClient;
@@ -16,6 +16,7 @@ export type Member = {
 export type Game = {
   id: string;
   category: string;
+  categoryDescription?: string | null;
   number?: number;
   afterAuction?: 'VOTING' | 'ROUND_RESULTS' | 'GAME_RESULTS';
   ballots?: Record<string, string>;
@@ -67,6 +68,7 @@ export function project(room: Room, now: number, viewerId?: string): PublicSnaps
     roundId: round?.roundId ?? null,
     roundIndex: game ? (game.number ?? 1) : null,
     categoryName: game?.category ?? null,
+    categoryDescription: game?.categoryDescription ?? null,
     players: room.members.map((m) => ({
       id: m.id,
       name: m.name,
@@ -74,6 +76,10 @@ export function project(room: Room, now: number, viewerId?: string): PublicSnaps
       seat: m.seat,
       status: m.status,
       balance: round?.seats.find((s) => s.id === m.id)?.balance ?? null,
+      passes: (() => {
+        const seat = round?.seats.find((s) => s.id === m.id);
+        return seat ? passesOf(seat) : null;
+      })(),
       collection: history.filter((entry) => entry.winnerId === m.id),
     })),
     auction:
@@ -86,6 +92,7 @@ export function project(room: Room, now: number, viewerId?: string): PublicSnaps
             activePlayerId: stage.activeId,
             turnId: stage.turnId,
             deadline: stage.deadline,
+            passedIds: stage.passed,
           }
         : null,
     history,
@@ -101,9 +108,10 @@ export function project(room: Room, now: number, viewerId?: string): PublicSnaps
   };
 }
 
+/** Votes needed to close voting; 0 means voting is skipped (fewer than 3 players still in the game). */
 export function requiredVotes(room: Room) {
   const eligible = room.members.filter((m) => m.status !== 'departed').length;
-  return eligible < 2 ? 0 : eligible;
+  return eligible < rules.minVotingPlayers ? 0 : eligible;
 }
 
 export function presence(room: Room, member: Member, status: Member['status'], now: number) {

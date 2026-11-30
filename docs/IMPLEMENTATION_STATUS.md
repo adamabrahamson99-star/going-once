@@ -1,5 +1,50 @@
 # Implementation status
 
+## Content review fixes
+
+- **Shorter prompts.** Six prompts over 80 characters were shortened, with the owner's approval, so every prompt fits in two lines on a 320 px phone. The longest is now 79 characters. The changed categories are sp-012, sp-016, fd-008, en-007, en-020 and en-022.
+- **Lot title sizing.** The lot title now shrinks to fit the screen width, so the longest item name (62 characters, "The Chronicles of Narnia: The Lion, the Witch and the Wardrobe") shows in full at 320 × 568 and 390 × 844. Before this fix it was cut off at 390 px.
+- **Verification.** Lint, typecheck, npm test (25 passing) and npm run test:multiplayer (18 passing) all passed. The browser checks also passed, including one using the longest prompt and item name.
+
+## Category descriptions on the auction card
+
+All 90 scored categories use the workbook's player-facing prompt. Each game freezes the prompt with the category, and the auction card shows it during reveal and bidding. Verified locally with npm run db:migrate, npm run lint, npm run typecheck, npm test (25 passing) and npm run test:multiplayer (18 passing). Mobile web browser checks used the longest prompt at 320 × 568 and 390 × 844 with eight players and visible bid controls.
+
+## Scored auction catalog
+
+Applied the scored catalog migration to the local game database and verified all three pack totals against the workbook (90 categories and 6,679 active items). The multiplayer acceptance suite now checks the lobby catalog and deals a two-player opening round using the stored names and ratings. Verified locally with npm run db:migrate, npm run lint, npm run typecheck, npm test and npm run test:multiplayer. Hosted deployment is pending.
+
+## v2.1 rules and lobby
+
+The game now plays by the v2.1 rules in `docs/GAME_RULES.md`:
+- 3 passes per round, each costing one, with a required bid once they run out
+- tossed lots when everyone passes, replaced from a larger item queue
+- $0 claims, items drawn 55 / 35 / 10
+- scores of items + 25 per vote + leftover money
+- voting only with 3 or more players
+
+The engine in `packages/game-engine` records a tossed lot as an entry with no winner, so the item queue, auction rows and history stay aligned. Tossed auctions are saved as TOSSED and spare items as UNUSED. Rounds saved before v2.1 load with a full set of passes.
+
+The migration `20261130000000_v21_presets` moves every stored lobby to the nearest preset and drops the voting toggle, in both the settings column and the room snapshot. It was checked against sample old lobbies: $37 became $40, 8 slots became 5, and a 15 s timer became off. It does not touch rounds already in progress.
+
+The new public endpoint `GET /catalog/packs` lists pack names and the names of categories large enough to play. It never sends items or ratings.
+
+In the app:
+- **Lobby:** tap-to-cycle setting buttons, a Theme card picker (`ThemePicker.tsx`) with scrolling category columns, and tap-a-paddle to remove a player. The old settings editor is removed.
+- **Bidding:** an ink category banner on the lot card and a ⇄ Collections flip showing each player's set. Paddles show pass dots, PASSED and LEADING tags. There are tossed and free-claim states, a "Pass · N left" button, a "Take it free" dock for broke players, and a lot counter showing slots left.
+- **Results:** the leftover-money part of the score, and "How to play" text for the new rules.
+
+Verification:
+- **Tests:** lint, the workspace typecheck, 25 unit tests (16 engine, including a randomized check across every player count, slot count and budget) and 17 multiplayer integration tests, plus the 50-room load test (18 in all, opening-bid p95 150.8 ms on loopback), passed.
+- **Unit coverage:** tossed lots, NO_PASSES, timeout bids, $0 claims, departed seats, rounds saved before v2.1, and scoring with ties and leftover money.
+- **Integration coverage:** a tossed lot saved as TOSSED, unused spares, 25-point votes, leftover money, two-player games that cannot vote, and names-only pack lists.
+- **Browser checks:** `v21.cjs` covers preset cycling, theme toggling (keeping at least one pack), the card flip, pass counts, NO_PASSES, take-it-free, tossed lots and showcase voting. It ran at 320 × 568 and 390 × 844 with motion, plus 390 × 844 with reduced motion. The earlier layout and landing checks still pass.
+- **Exports:** Expo exports for Android, iOS and web succeeded.
+
+Still to do:
+- Only 3 categories (one per pack) have items, so games of more than 3 rounds cannot start until the new content is drafted.
+- Real-phone checks and playtesting of the "must bid" rule remain.
+
 ## Installable web app and app icon
 
 Players can add the web build at /play/ to their home screen, and it opens full-screen without browser bars. `apps/mobile/public/index.html` replaces the default web template. It adds the web app manifest, theme color, favicon, Apple touch icon and Apple full-screen tags. The page background is now cream, so there is no white flash while loading. `public/manifest.webmanifest` sets standalone display, portrait orientation and the Marquee colors, and lists regular and maskable icons. All paths are relative, so the same files work at / locally and under /play/ on staging. The server needs no change, because `express.static` already serves the files with the correct types.
