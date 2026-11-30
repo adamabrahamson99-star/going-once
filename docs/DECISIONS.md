@@ -4,7 +4,7 @@ User-confirmed requirements are captured throughout the specs. Proposed implemen
 ## v2.1 owner decisions (2026-11-30)
 
 The following are confirmed by the owner:
-- 3 passes per player, reset each round. Every pass costs one, and with none left a player must bid.
+- 3 passes per player, reset each round. A pass is spent only to decline a lot nobody has bid on, and with none left a player must open the bidding. (Updated 2026-11-30: dropping out of a lot someone else is winning is free, and so is a timeout on such a lot. This replaces "every pass costs one".)
 - An all-pass lot is tossed and replaced; nobody receives it.
 - Items are drawn mostly good (55% good, 35% medium, 10% poor).
 - Leftover money counts toward the score, and each vote is worth 25 points.

@@ -39,7 +39,7 @@ type Presence = 'connected' | 'disconnected' | 'departed';
 type Lot = {
   highBid: number;
   leaderId: string | null;
-  // Seats out of this lot: they spent a pass, or were skipped while disconnected with none left.
+  // Seats out of this lot: they passed, dropped out, left, or were skipped while disconnected.
   passed: string[];
 };
 
@@ -186,10 +186,16 @@ function nextRevision(state: Round): Round {
   return next;
 }
 
-/** Spends one of the seat's passes on the private copy and removes it from the lot. */
-function spendPass(next: Round, seatId: string, lot: Lot): Lot {
-  const seat = next.seats.find(s => s.id === seatId)!;
-  seat.passes = passesOf(seat) - 1;
+/**
+ * Takes the seat out of the lot on the private copy. Owner decision (v2.2): declining a lot nobody
+ * has bid on costs a pass; dropping out while someone else is winning is free, because that lot
+ * still ends with an owner.
+ */
+function leaveLot(next: Round, seatId: string, lot: Lot): Lot {
+  if (lot.leaderId === null) {
+    const seat = next.seats.find(s => s.id === seatId)!;
+    seat.passes = passesOf(seat) - 1;
+  }
   return { ...lot, passed: [...lot.passed, seatId] };
 }
 
@@ -221,8 +227,9 @@ export function playTurn(state: Round, actorId: string, input: unknown, now: num
     if (amount > seat.balance) return { ok: false, error: 'INSUFFICIENT_FUNDS' };
     lot = { highBid: amount, leaderId: actorId, passed: [...turn.passed] };
   } else {
-    if (passesOf(seat) <= 0) return { ok: false, error: 'NO_PASSES' };
-    lot = spendPass(next, actorId, turn);
+    // Only declining an unbid lot needs a pass; dropping out of a lot someone is winning is free.
+    if (turn.leaderId === null && passesOf(seat) <= 0) return { ok: false, error: 'NO_PASSES' };
+    lot = leaveLot(next, actorId, turn);
   }
 
   advanceLot(next, lot, afterSeat(state, actorId), now);
@@ -236,12 +243,13 @@ export function timerKey(state: Round): TimerKey {
     turnId: state.stage.phase === 'AUCTION_ACTIVE' ? state.stage.turnId : null };
 }
 
-// When a turn runs out: spend a pass if one is left. Otherwise a connected player makes the
-// minimum bid (claims for $0 when broke), and a disconnected one is skipped without spending money.
+// When a turn runs out while someone is winning, the player drops out for free. On an unbid lot a
+// pass is spent if one is left; otherwise a connected player makes the minimum bid (claims for $0
+// when broke), and a disconnected one is skipped without spending money.
 function expireTurn(next: Round, stage: ActiveTurn, now: number): void {
   const seat = next.seats.find(s => s.id === stage.activeId)!;
   let lot: Lot;
-  if (passesOf(seat) > 0) lot = spendPass(next, seat.id, stage);
+  if (stage.leaderId !== null || passesOf(seat) > 0) lot = leaveLot(next, seat.id, stage);
   else if (seat.presence === 'disconnected') lot = { ...stage, passed: [...stage.passed, seat.id] };
   else lot = { ...stage, highBid: seat.balance === 0 ? 0 : stage.highBid + 1, leaderId: seat.id };
   advanceLot(next, lot, afterSeat(next, seat.id), now);

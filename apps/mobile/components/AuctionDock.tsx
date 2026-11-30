@@ -5,19 +5,22 @@ import { useFeedback } from './TableFeedback';
 
 /**
  * Bid dock: [-5][-1] $amount [+1][+5], then Pass and Bid. Amounts are totals, clamped to [high + 1, balance].
- * Each Pass costs one of the round's passes; with none left you must bid. A player with $0 on a lot nobody
- * has bid on can take it free or spend a pass.
+ * Declining a lot nobody has bid on costs one of the round's passes; with none left you must open the
+ * bidding. Once someone is winning (contested), Drop out is free. A player with $0 on a lot nobody has
+ * bid on can take it free or spend a pass.
  */
 export function AuctionDock({
   high,
   balance,
   passes,
+  contested,
   locked,
   play,
 }: {
   high: number;
   balance: number;
   passes: number;
+  contested: boolean;
   locked: boolean;
   play: (amount?: number) => void;
 }) {
@@ -33,13 +36,25 @@ export function AuctionDock({
   const lower = locked || !(total > min),
     raise = locked || !(total < balance);
   const narrow = useWindowDimensions().width < 360;
-  const passLabel = passes > 0 ? 'Pass · ' + passes + (narrow ? '' : ' left') : narrow ? 'No passes' : 'No passes left';
+  const passLabel = contested
+    ? 'Drop out'
+    : passes > 0
+      ? 'Pass · ' + passes + (narrow ? '' : ' left')
+      : narrow
+        ? 'Pass · 0'
+        : 'No passes left';
   const pass = (
     <Button
       flex={1}
       label={passLabel}
-      accessibilityLabel={passes > 0 ? 'Pass, ' + passes + ' left this round' : 'No passes left this round'}
-      disabled={locked || passes <= 0}
+      accessibilityLabel={
+        contested
+          ? 'Drop out, free, someone else is winning'
+          : passes > 0
+            ? 'Pass, ' + passes + ' left this round'
+            : 'No passes left this round'
+      }
+      disabled={locked || (!contested && passes <= 0)}
       onPress={() => {
         sound('down');
         play();
@@ -68,7 +83,11 @@ export function AuctionDock({
   }
   return (
     <View style={s.dock}>
-      {passes <= 0 && <Text style={[s.mono, { textAlign: 'center' }]}>Out of passes · you must bid</Text>}
+      {!contested && passes <= 0 && (
+        <Text style={[s.mono, { textAlign: 'center' }]}>
+          {narrow ? 'No passes · open the bidding' : 'Out of passes · you must open the bidding'}
+        </Text>
+      )}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <Button label="−5" accessibilityLabel="Lower bid by five dollars" onPress={() => step(-5)} disabled={lower} />
         <Button label="−1" accessibilityLabel="Lower bid by one dollar" onPress={() => step(-1)} disabled={lower} />

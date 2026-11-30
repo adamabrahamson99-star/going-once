@@ -42,7 +42,7 @@ function play(round: Round, actor: string, now: number, amount?: number): Round 
 
 const passes = (r: Round) => Object.fromEntries(r.seats.map(s => [s.id, passesOf(s)]));
 
-test('A01 ascending bids, passes that cost one each, and clockwise rotation from the anchor', () => {
+test('A01 ascending bids, free drop-outs once someone bids, and clockwise rotation from the anchor', () => {
   let r = open(fixture(4), 2);
   const initial = r;
   assert.deepEqual(passes(r), { A: 3, B: 3, C: 3, D: 3 });
@@ -57,7 +57,7 @@ test('A01 ascending bids, passes that cost one each, and clockwise rotation from
   r = play(r, 'A', 2006);
   assert.equal(r.stage.phase, 'AUCTION_RESOLVED');
   assert.equal(r.awards[0]?.winnerId, 'C');
-  assert.deepEqual(passes(r), { A: 2, B: 2, C: 3, D: 2 });
+  assert.deepEqual(passes(r), { A: 3, B: 3, C: 3, D: 3 }, 'dropping out while someone leads is free');
   assert.equal(turn(tick(r)).activeId, 'D');
   assert.equal(initial.awards.length, 0);
   assert.equal(turn(initial).highBid, 0);
@@ -136,15 +136,33 @@ test('P01 when every player passes, the item is tossed and the next one comes up
   assert.equal(r.awards.filter(a => a.winnerId === null).length, 1, 'a tossed item never fills a slot');
 });
 
-test('P02 a player out of passes cannot pass and must bid; a timeout bids the minimum for them', () => {
-  let r = play(open(fixture(2)), 'A', 2000, 3);
+test('P02 out of passes on an unbid lot: must open the bidding; a timeout bids $1 for them', () => {
+  let r = play(open(fixture(2)), 'A', 2000); // A declines the unbid lot and spends a pass.
+  assert.deepEqual(passes(r), { A: 2, B: 3 });
   r.seats[1]!.passes = 0;
   assert.deepEqual(playTurn(r, 'B', { kind: 'pass', turnId: turn(r).turnId }, 2001), { ok: false, error: 'NO_PASSES' });
   r = tick(r);
-  assert.equal(turn(r).activeId, 'A', 'the timeout bid makes B the leader');
-  assert.equal(turn(r).leaderId, 'B');
-  assert.equal(turn(r).highBid, 4);
-  assert.equal(r.seats[1]!.balance, 10, 'no money moves until the lot settles');
+  assert.equal(r.stage.phase, 'AUCTION_RESOLVED', 'A already passed, so the timeout bid wins');
+  assert.deepEqual(r.awards[0], { itemId: '0', winnerId: 'B', price: 1, reason: 'winning-bid' });
+  assert.equal(r.seats[1]!.balance, 9);
+});
+
+test('P08 dropping out while someone is winning is free, even with no passes, and so is a timeout', () => {
+  const bid = play(open(fixture(3)), 'A', 2000, 3);
+  bid.seats[1]!.passes = 0;
+  let r = play(bid, 'B', 2001);
+  assert.deepEqual(passes(r), { A: 3, B: 0, C: 3 }, 'a player with no passes can still let the leader have it');
+  assert.deepEqual(turn(r).passed, ['B']);
+  r = tick(r); // C runs out the clock while A leads.
+  assert.deepEqual(passes(r), { A: 3, B: 0, C: 3 }, 'running out the clock while someone leads is a free drop');
+  assert.deepEqual(r.awards[0], { itemId: '0', winnerId: 'A', price: 3, reason: 'winning-bid' });
+
+  // A $0 claim counts as someone winning: the other player can drop out free.
+  let claim = tick(play(open(fixture(2, 3, 5), 0), 'A', 2000, 5));
+  claim = play(claim, 'B', 3000); // B declines unbid lot 2 (costs a pass), so broke A gets a turn.
+  claim = play(claim, 'A', 3001, 0);
+  assert.deepEqual(claim.awards[1], { itemId: '1', winnerId: 'A', price: 0, reason: 'zero-balance' });
+  assert.deepEqual(passes(claim), { A: 3, B: 2 });
 });
 
 test('P03 broke with no passes: the unbid item is theirs for $0 unless someone outbids', () => {
@@ -257,7 +275,7 @@ test('A09 seeded complete rounds fill every slot, conserve money and never run o
           if (choice === 0 && r.stage.deadline !== null) {
             now = r.stage.deadline;
             r = tick(r);
-          } else if (choice <= 2 && passesOf(active) > 0) {
+          } else if (choice <= 2 && (r.stage.leaderId !== null || passesOf(active) > 0)) {
             r = play(r, active.id, now);
           } else if (active.balance === 0) {
             r = play(r, active.id, now, 0);

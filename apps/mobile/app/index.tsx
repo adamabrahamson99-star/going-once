@@ -419,6 +419,7 @@ export default function Home() {
             high={a.highBid}
             balance={mine.balance ?? 0}
             passes={mine.passes ?? 0}
+            contested={a.leaderId !== null}
             locked={locked || expired}
             play={play}
           />

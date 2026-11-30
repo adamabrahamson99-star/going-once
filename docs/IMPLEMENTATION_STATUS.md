@@ -1,5 +1,9 @@
 # Implementation status
 
+## Free drop-outs
+
+Dropping out of a lot someone else is winning no longer costs a pass. Passes are spent only to decline a lot nobody has bid on, so the limit still makes players open the bidding, and every free drop-out still ends with the lot having an owner. A turn that times out while someone is winning is also a free drop. The bid dock shows **Drop out** on a contested lot and **Pass · N left** on an unbid one. "How to play" and `docs/GAME_RULES.md` describe the new rule.
+
 ## Content review fixes
 
 - **Shorter prompts.** Six prompts over 80 characters were shortened, with the owner's approval, so every prompt fits in two lines on a 320 px phone. The longest is now 79 characters. The changed categories are sp-012, sp-016, fd-008, en-007, en-020 and en-022.

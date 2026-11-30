@@ -138,9 +138,10 @@ export function GameExtras({
       {home && current === 'How to play' && (
         <Card>
           <Text style={s.text}>
-            Fill your collection by bidding or passing in turn. You get 3 passes each round, and a pass takes
-            you out of that lot. Once your passes are gone you must bid. Only the winning bidder pays. If
-            everyone passes, the item is tossed and a new one comes up.
+            Fill your collection by bidding in turn. Once someone has bid, you can drop out for free. You
+            get 3 passes each round for skipping an item nobody has bid on yet. Once your passes are gone
+            you must open the bidding. Only the winning bidder pays. If everyone passes, the item is tossed
+            and a new one comes up.
           </Text>
           <Text style={s.text}>
             Each item has a hidden rating. Your score is your items’ ratings, plus 25 points for every vote

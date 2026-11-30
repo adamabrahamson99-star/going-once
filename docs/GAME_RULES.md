@@ -4,10 +4,10 @@
 
 These rules replace the older text below wherever the two conflict.
 
-- **Passes.** Each player gets 3 passes per round. On your turn you bid or pass. Every pass costs one and takes you out of that lot. With no passes left you must bid (at least the high bid + $1). If you cannot afford to raise, your turn is skipped at no cost.
+- **Passes and dropping out.** (Updated 2026-11-30.) Each player gets 3 passes per round. On a lot nobody has bid on, you bid or pass, and passing costs one pass. Once someone is winning the lot (including a $0 claim), you raise or **drop out**. Dropping out is free and takes you out of that lot. With no passes left you must open the bidding on an unbid lot. If you cannot afford to raise, your turn is skipped at no cost.
 - **Tossed lots.** If every player still in the lot passes and nobody has bid, the item is tossed. Nobody receives it, nobody pays, and the next item comes up. The seat anchor still advances. Random free allocation, including the "zero balance" and "highest balance" rules, is removed.
 - **Players with $0.** A player with $0 gets a turn on a lot nobody has bid on. They can take it free (a $0 claim) or spend a pass. A player with $0 and no passes left takes it free automatically. Either way, anyone with money can still outbid the $0 claim.
-- **Timer and disconnection.** When a turn runs out, a pass is spent if one is left. Otherwise a connected player makes the minimum bid, or claims for $0 when broke. A disconnected player with no passes is skipped without spending money.
+- **Timer and disconnection.** When a turn runs out while someone is winning, the player drops out for free. On an unbid lot, a pass is spent if one is left. Otherwise a connected player makes the minimum bid ($1), or claims for $0 when broke, and a disconnected player is skipped without spending money.
 - **Leaving.** A player who leaves stops receiving items. The round ends when every remaining player has a full collection. A departed leader still receives a lot they were winning.
 - **Item queue.** Each round queues players × (slots + 3) items, so tossed lots always have replacements. Items not needed are marked unused.
 - **Scoring.** Score = item ratings + 25 points per vote received + 1 point per leftover dollar.
