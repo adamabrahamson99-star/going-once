@@ -1,5 +1,24 @@
 # Implementation status
 
+## Milestone 7 polish refinement (2026-11-30)
+
+- **Motion and reveal.** The lot/collection card now keeps both faces mounted and makes one eased 520 ms turn, removing the old two-stage 90-degree swap. Category names and the large reveal title pulse gently, and the authoritative reveal window increased from 2.0 to 3.5 seconds. Reduced motion still makes every transition immediate.
+- **Category treatment.** The ink banner now separates the category from its prompt with a full gold rule, diamonds and a centered **The prompt** label. The prompt uses the Marquee display face and quotation styling. Browser checks confirmed the banner and lot remain separated at 320 × 568 and 390 × 844.
+- **Continuous audio and clicks.** Background music now uses two preloaded copies in Expo Audio's gapless playlist loop. The generated WAV has a zero-sample boundary delta. Shared buttons automatically cycle through three original click sounds; raise/lower/bid controls retain their dedicated cues without doubling.
+- **Entry pages.** Host and Join now share a striped marquee guest gate with an auctioneer/bidder badge, themed copy, a large animated avatar preview, the code ticket and a full costumed-critter picker.
+- **Avatars.** The 24 stable avatar IDs now map to original costumed animals, including the bandit raccoon and classy poodle. A follow-up art pass replaced the flatter anime-adjacent treatment with softly modeled 2.5D storybook materials, proportionate eyes and expressions ranging from skeptical and stoic to serene and smug—not a uniformly smiling cast. The generated transparent atlas and reproducible slicer live with the table assets. Peeks, bows, wiggles, floats and hops run inside circle icons and respect reduced motion.
+
+| Verification | Result |
+| --- | --- |
+| `npm run lint` | Passed. |
+| `npm run typecheck` | Passed across all workspaces. |
+| `npm test` | 27 passed, including the 3.5-second reveal deadline. |
+| `npm run test:multiplayer` | 18 passed against a disposable local PostgreSQL database; the portable database was stopped afterward. |
+| `expo export --platform all` | Android, iOS and web exports succeeded. |
+| Browser checks | Landing/entry, prompt layout and v2.1 gameplay checks passed at 320 × 568 and 390 × 844, including reduced motion, three click variants, two-track music preload, card flips and visible controls. |
+
+Actual loop perception, mix balance, haptics and native animation smoothness still need a real-phone listen and motion check.
+
 ## Free drop-outs
 
 Dropping out of a lot someone else is winning no longer costs a pass. Passes are spent only to decline a lot nobody has bid on, so the limit still makes players open the bidding, and every free drop-out still ends with the lot having an owner. A turn that times out while someone is winning is also a free drop. The bid dock shows **Drop out** on a contested lot and **Pass · N left** on an unbid one. "How to play" and `docs/GAME_RULES.md` describe the new rule.

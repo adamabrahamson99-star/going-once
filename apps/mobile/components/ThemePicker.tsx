@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Animated, Easing, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import type { Catalog } from '@going-once/shared';
 import { Button, styles as s, theme } from './table';
-import { useFeedback } from './TableFeedback';
+import { useFeedback } from './feedback';
 import { nativeDriver } from './motion';
 
 const LINE = 20;

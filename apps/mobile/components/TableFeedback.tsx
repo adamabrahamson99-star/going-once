@@ -4,39 +4,28 @@ import upAsset from '../assets/table/up.wav';
 import downAsset from '../assets/table/down.wav';
 import bidAsset from '../assets/table/bid.wav';
 import tapAsset from '../assets/table/tap.wav';
+import tap2Asset from '../assets/table/tap2.wav';
+import tap3Asset from '../assets/table/tap3.wav';
 import musicAsset from '../assets/table/music.wav';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, AppState, Platform, View } from 'react-native';
-import { useAudioPlayer, type AudioPlayer } from 'expo-audio';
+import { useAudioPlayer, useAudioPlaylist, type AudioPlayer } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
 import * as Store from 'expo-secure-store';
 import type { PublicSnapshot } from '@going-once/shared';
 import { Button, styles as s } from './table';
+import {
+  FeedbackContext,
+  feedbackDefaults as defaults,
+  useFeedback,
+  type FeedbackPref as Pref,
+  type FeedbackPrefs as Prefs,
+  type Sound,
+} from './feedback';
 
-export type Sound = 'cue' | 'lot' | 'up' | 'down' | 'bid' | 'tap';
-const defaults = { Sound: true, Music: true, Haptics: true, 'Reduce motion': false };
-type Prefs = typeof defaults;
-type Pref = keyof Prefs;
 // v2 turns background music on by default (owner decision). Other choices carry over from v1.
 const key = 'table-feedback-v2';
 const legacyKey = 'table-feedback-v1';
-
-type Feedback = {
-  prefs: Prefs;
-  loaded: boolean;
-  toggle: (pref: Pref) => void;
-  play: (sound: Sound) => void;
-  /** True when decorative motion should stop; null until both the saved and system settings are known. */
-  still: boolean | null;
-};
-const FeedbackContext = createContext<Feedback>({
-  prefs: defaults,
-  loaded: false,
-  toggle: () => {},
-  play: () => {},
-  still: null,
-});
-export const useFeedback = () => useContext(FeedbackContext);
 
 async function readStored(name: string) {
   return Platform.OS === 'web' ? localStorage.getItem(name) : Store.getItemAsync(name);
@@ -74,16 +63,21 @@ export function FeedbackProvider({
     [foreground, focus] = useState(AppState.currentState === 'active');
   // Browsers only allow audio after the first tap or key press.
   const [gesture, allow] = useState(Platform.OS !== 'web');
-  const players: Record<Sound, AudioPlayer> = {
+  type PlayerSound = Sound | 'tap2' | 'tap3';
+  const players: Record<PlayerSound, AudioPlayer> = {
     cue: useAudioPlayer(cueAsset),
     lot: useAudioPlayer(lotAsset),
     up: useAudioPlayer(upAsset),
     down: useAudioPlayer(downAsset),
     bid: useAudioPlayer(bidAsset),
     tap: useAudioPlayer(tapAsset),
+    tap2: useAudioPlayer(tap2Asset),
+    tap3: useAudioPlayer(tap3Asset),
   };
-  const music = useAudioPlayer(musicAsset);
+  // Two preloaded copies use expo-audio's gapless playlist transition instead of restarting one media element.
+  const music = useAudioPlaylist({ sources: [musicAsset, musicAsset], loop: 'all', updateInterval: 1000 });
   const latest = useRef({ players, sound: prefs.Sound, ready: loaded && foreground });
+  const tapIndex = useRef(0);
   latest.current = { players, sound: prefs.Sound, ready: loaded && foreground };
 
   useEffect(() => {
@@ -136,7 +130,6 @@ export function FeedbackProvider({
     } else void Store.setItemAsync(key, raw).catch(() => {});
   }, [prefs, loaded]);
   useEffect(() => {
-    music.loop = true;
     music.volume = 0.2;
     try {
       if (loaded && prefs.Music && foreground && online && gesture) music.play();
@@ -149,7 +142,9 @@ export function FeedbackProvider({
   const play = useCallback((sound: Sound) => {
     const { players: all, sound: enabled, ready: ok } = latest.current;
     if (!ok || !enabled) return;
-    const player = all[sound];
+    const clickSounds = ['tap', 'tap2', 'tap3'] as const;
+    const selected = sound === 'tap' ? clickSounds[tapIndex.current++ % clickSounds.length]! : sound;
+    const player = all[selected];
     try {
       void player
         .seekTo(0)

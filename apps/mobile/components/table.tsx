@@ -1,5 +1,6 @@
 import { Animated, Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import type { ReactNode } from 'react';
+import { useFeedback, type Sound } from './feedback';
 
 /** Marquee theme tokens (owner-selected 2026-11-29). */
 export const theme = {
@@ -71,6 +72,7 @@ export function Button({
   selected = false,
   flex,
   accessibilityLabel,
+  sound = 'tap',
 }: {
   label: string;
   onPress: () => void;
@@ -78,14 +80,20 @@ export function Button({
   selected?: boolean;
   flex?: number;
   accessibilityLabel?: string;
+  /** Defaults to a playful click. Use false when the action already plays a more specific cue. */
+  sound?: Sound | false;
 }) {
+  const { play } = useFeedback();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled, selected }}
       disabled={disabled}
-      onPress={onPress}
+      onPress={() => {
+        if (sound) play(sound);
+        onPress();
+      }}
       style={({ pressed }) => [
         styles.button,
         selected && styles.selected,
@@ -155,7 +163,10 @@ export function BlockCard({
   grow = false,
   rotate,
   shift,
-  flip,
+  turn,
+  back,
+  backColor = theme.gold,
+  flipped = false,
   padded = true,
 }: {
   children: ReactNode;
@@ -166,8 +177,11 @@ export function BlockCard({
   rotate?: Animated.AnimatedInterpolation<string>;
   /** Animated horizontal offset, e.g. a lot sliding onto the block. */
   shift?: Animated.AnimatedInterpolation<number>;
-  /** Animated turn around the vertical axis, for flipping the card over. */
-  flip?: Animated.AnimatedInterpolation<string>;
+  /** Animated progress from the front (0) to the back (1). Both faces stay mounted for a smooth flip. */
+  turn?: Animated.Value;
+  back?: ReactNode;
+  backColor?: string;
+  flipped?: boolean;
   /** False lets children reach the card edges, e.g. a full-width banner. */
   padded?: boolean;
 }) {
@@ -183,31 +197,64 @@ export function BlockCard({
             { perspective: 900 },
             { translateX: shift ?? 0 },
             { rotate: rotate ?? tilt + 'deg' },
-            { rotateY: flip ?? '0deg' },
           ],
         },
         grow && { flex: 1, minHeight: 0 },
       ]}
     >
-      <View
-        style={{ position: 'absolute', top: 6, left: 6, right: -6, bottom: -6, backgroundColor: theme.ink }}
-      />
-      <View
-        style={[
-          {
-            backgroundColor: color,
-            borderWidth: 2,
-            borderColor: theme.ink,
-            padding: padded ? 14 : 0,
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 8,
-          },
-          grow && { flex: 1 },
-        ]}
-      >
-        {children}
-      </View>
+      <View style={{ position: 'absolute', top: 6, left: 6, right: -6, bottom: -6, backgroundColor: theme.ink }} />
+      {back && turn ? (
+        <View style={grow ? { flex: 1, minHeight: 0 } : undefined}>
+          {([
+            { content: children, faceColor: color, rotation: ['0deg', '180deg'], opacity: [1, 0] },
+            { content: back, faceColor: backColor, rotation: ['180deg', '360deg'], opacity: [0, 1] },
+          ] as const).map((face, index) => (
+            <Animated.View
+              key={index}
+              accessibilityElementsHidden={index === 0 ? flipped : !flipped}
+              importantForAccessibility={(index === 0 ? flipped : !flipped) ? 'no-hide-descendants' : 'auto'}
+              style={[
+                {
+                  position: 'absolute',
+                  inset: 0,
+                  backgroundColor: face.faceColor,
+                  borderWidth: 2,
+                  borderColor: theme.ink,
+                  padding: padded ? 14 : 0,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
+                  backfaceVisibility: 'hidden',
+                  opacity: turn.interpolate({ inputRange: [0, 0.499, 0.501, 1], outputRange: face.opacity }),
+                  transform: [
+                    { perspective: 900 },
+                    { rotateY: turn.interpolate({ inputRange: [0, 1], outputRange: face.rotation }) },
+                  ],
+                },
+              ]}
+            >
+              {face.content}
+            </Animated.View>
+          ))}
+        </View>
+      ) : (
+        <View
+          style={[
+            {
+              backgroundColor: color,
+              borderWidth: 2,
+              borderColor: theme.ink,
+              padding: padded ? 14 : 0,
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
+            },
+            grow && { flex: 1 },
+          ]}
+        >
+          {children}
+        </View>
+      )}
     </Animated.View>
   );
 }

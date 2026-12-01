@@ -2,8 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   AppState,
-  Image,
-  Pressable,
   KeyboardAvoidingView,
   Platform,
   Share,
@@ -25,10 +23,11 @@ import { avatars } from '../components/avatars';
 import { RoundEnd } from '../components/RoundEnd';
 import { AuctionDock } from '../components/AuctionDock';
 import { useCatalog } from '../services/catalog';
-import { Button, Card, Field, styles as s, theme } from '../components/table';
+import { Button, Card, styles as s, theme } from '../components/table';
 import { LobbyPaddles } from '../components/LobbyPaddles';
 import { ShowcaseLedger } from '../components/ShowcaseLedger';
 import { Landing, type LandingPanel } from '../components/Landing';
+import { GuestSetup } from '../components/GuestSetup';
 
 type Connection = Awaited<ReturnType<typeof connectGuest>>;
 const avatarFor = (id: string) => avatars[avatarIds.indexOf(id)] ?? avatars[0]!;
@@ -63,7 +62,6 @@ export default function Home() {
     [attempt, retry] = useState(0);
   const [room, setRoom] = useState<PublicSnapshot | null>(null),
     [me, setMe] = useState(''),
-    [avatarOpen, pickAvatar] = useState(false),
     [panel, setPanel] = useState<LandingPanel>('');
   const { catalog, failed: catalogFailed } = useCatalog(api);
   const [time, setTime] = useState(Date.now()),
@@ -76,7 +74,6 @@ export default function Home() {
     active.current = id;
     setMe(player);
     setRoom(snapshots.current.get(id) ?? null);
-    pickAvatar(false);
     setMode('home');
   }
   useEffect(() => {
@@ -323,6 +320,42 @@ export default function Home() {
               <GameExtras room={null} home panel={panel} />
             </ScrollView>
           </Landing>
+        ) : !room && mode !== 'home' ? (
+          <GuestSetup
+            mode={mode}
+            name={name}
+            setName={setName}
+            code={code}
+            setCode={setCode}
+            avatarId={avatar}
+            setAvatar={setAvatar}
+            avatarIds={avatarIds}
+            avatar={avatarFor}
+            locked={locked}
+            status={
+              <>
+                {!online && (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <Text style={s.mono}>Connecting to the game server…</Text>
+                    <Button label="Reconnect" onPress={() => retry((value) => value + 1)} />
+                  </View>
+                )}
+                {!!error && (
+                  <Text accessibilityRole="alert" style={s.error}>
+                    {error}
+                  </Text>
+                )}
+              </>
+            }
+            submit={() =>
+              void command(mode === 'host' ? 'lobby:create' : 'lobby:join', {
+                name: name.trim(),
+                avatarId: avatar,
+                ...(mode === 'join' ? { code } : {}),
+              })
+            }
+            back={() => setMode('home')}
+          />
         ) : (
           <View style={{ flex: 1, padding: 10, gap: 5, width: '100%', maxWidth: 600, alignSelf: 'center' }}>
             <Text accessibilityRole="header" style={s.title}>
@@ -345,54 +378,6 @@ export default function Home() {
               <Text accessibilityRole="alert" style={s.error}>
                 {error}
               </Text>
-            )}
-            {!room && mode !== 'home' && (
-              <Card>
-                <Field label="Guest name" value={name} change={setName} max={20} />
-                <Button
-                  label={avatarFor(avatar).name + ' · Change avatar'}
-                  onPress={() => pickAvatar(!avatarOpen)}
-                />
-                <View style={s.row}>
-                  {avatarOpen &&
-                    avatarIds.map((id) => (
-                      <Pressable
-                        key={id}
-                        accessibilityRole="button"
-                        accessibilityLabel={avatarFor(id).name}
-                        accessibilityState={{ selected: avatar === id }}
-                        onPress={() => {
-                          setAvatar(id);
-                          pickAvatar(false);
-                        }}
-                        style={{
-                          padding: 4,
-                          borderWidth: 2,
-                          borderRadius: 8,
-                          borderColor: avatar === id ? theme.ink : 'transparent',
-                        }}
-                      >
-                        <Image source={avatarFor(id).source} style={{ width: 44, height: 44 }} />
-                      </Pressable>
-                    ))}
-                </View>
-                {mode === 'join' && (
-                  <Field label="Lobby code" value={code} change={(v) => setCode(v.toUpperCase())} max={4} />
-                )}
-                <Button
-                  label={mode === 'host' ? 'Create lobby' : 'Join lobby'}
-                  selected
-                  disabled={locked || !name.trim() || (mode === 'join' && !/^[A-Z0-9]{4}$/.test(code))}
-                  onPress={() =>
-                    void command(mode === 'host' ? 'lobby:create' : 'lobby:join', {
-                      name: name.trim(),
-                      avatarId: avatar,
-                      ...(mode === 'join' ? { code } : {}),
-                    })
-                  }
-                />
-                <Button label="Back" onPress={() => setMode('home')} />
-              </Card>
             )}
             {room && !lobby && room.phase !== 'ABANDONED' && (
               <RoundEnd

@@ -80,7 +80,7 @@ export type Round = {
 };
 
 export const auctionTiming = {
-  categoryRevealMs: 2000,
+  categoryRevealMs: 3500,
   settlementMs: 1000,
   disconnectedTurnMs: 10000,
 } as const;

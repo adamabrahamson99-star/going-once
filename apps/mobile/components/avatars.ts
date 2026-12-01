@@ -22,29 +22,48 @@ import asset20 from '../assets/table/20.png';
 import asset21 from '../assets/table/21.png';
 import asset22 from '../assets/table/22.png';
 import asset23 from '../assets/table/23.png';
-export const avatars = [
-  { name: 'Amber fox', source: asset0 },
-  { name: 'Amber owl', source: asset1 },
-  { name: 'Amber robot', source: asset2 },
-  { name: 'Amber pilot', source: asset3 },
-  { name: 'Amber ogre', source: asset4 },
-  { name: 'Amber cat', source: asset5 },
-  { name: 'Glacier fox', source: asset6 },
-  { name: 'Glacier owl', source: asset7 },
-  { name: 'Glacier robot', source: asset8 },
-  { name: 'Glacier pilot', source: asset9 },
-  { name: 'Glacier ogre', source: asset10 },
-  { name: 'Glacier cat', source: asset11 },
-  { name: 'Lilac fox', source: asset12 },
-  { name: 'Lilac owl', source: asset13 },
-  { name: 'Lilac robot', source: asset14 },
-  { name: 'Lilac pilot', source: asset15 },
-  { name: 'Lilac ogre', source: asset16 },
-  { name: 'Lilac cat', source: asset17 },
-  { name: 'Meadow fox', source: asset18 },
-  { name: 'Meadow owl', source: asset19 },
-  { name: 'Meadow robot', source: asset20 },
-  { name: 'Meadow pilot', source: asset21 },
-  { name: 'Meadow ogre', source: asset22 },
-  { name: 'Meadow cat', source: asset23 },
+import type { ImageSourcePropType } from 'react-native';
+
+export type AvatarMotion = 'peek' | 'bow' | 'wiggle' | 'float' | 'hop';
+export type AvatarOption = {
+  name: string;
+  source: ImageSourcePropType;
+  motion: AvatarMotion;
+  period: number;
+  delay: number;
+};
+
+const option = (
+  name: string,
+  source: ImageSourcePropType,
+  motion: AvatarMotion,
+  index: number,
+): AvatarOption => ({ name, source, motion, period: 1050 + (index % 5) * 130, delay: (index % 7) * 90 });
+
+/** The order stays aligned with the stable avatar-1 through avatar-24 multiplayer IDs. */
+export const avatars: readonly AvatarOption[] = [
+  option('Bandit raccoon', asset0, 'peek', 0),
+  option('Classy poodle', asset1, 'bow', 1),
+  option('Cowboy corgi', asset2, 'wiggle', 2),
+  option('Detective owl', asset3, 'peek', 3),
+  option('Magician rabbit', asset4, 'bow', 4),
+  option('Pirate parrot', asset5, 'hop', 5),
+  option('Astronaut cat', asset6, 'float', 6),
+  option('Chef bear', asset7, 'wiggle', 7),
+  option('Disco llama', asset8, 'wiggle', 8),
+  option('Knight hedgehog', asset9, 'hop', 9),
+  option('Royal frog', asset10, 'hop', 10),
+  option('Aviator penguin', asset11, 'float', 11),
+  option('Fortune-teller bat', asset12, 'peek', 12),
+  option('Ringmaster lion', asset13, 'bow', 13),
+  option('Ballerina hippo', asset14, 'wiggle', 14),
+  option('Rock-star goat', asset15, 'hop', 15),
+  option('Professor capybara', asset16, 'bow', 16),
+  option('Gardener mole', asset17, 'peek', 17),
+  option('Sailor otter', asset18, 'float', 18),
+  option('Tuxedo cat', asset19, 'bow', 19),
+  option('Painter elephant', asset20, 'wiggle', 20),
+  option('Explorer red panda', asset21, 'peek', 21),
+  option('Jazz crocodile', asset22, 'wiggle', 22),
+  option('Strongman hamster', asset23, 'hop', 23),
 ];

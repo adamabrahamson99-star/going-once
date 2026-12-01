@@ -1,8 +1,10 @@
 import { useState } from 'react';
-import { Image, Pressable, Text, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
+import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { rules, type PublicSnapshot } from '@going-once/shared';
 import { Button, Masthead, styles as s, theme } from './table';
-import { useFeedback } from './TableFeedback';
+import { useFeedback } from './feedback';
+import { AvatarIcon } from './AvatarIcon';
+import type { AvatarOption } from './avatars';
 
 /** Showcase A · Ledger: pick a collector, then read their whole collection as a table without scrolling. */
 export function ShowcaseLedger({
@@ -20,7 +22,7 @@ export function ShowcaseLedger({
   host: boolean;
   locked: boolean;
   message: string;
-  avatar: (id: string) => { name: string; source: ImageSourcePropType };
+  avatar: (id: string) => AvatarOption;
   leave: () => void;
   advance: (openVoting: boolean) => void;
 }) {
@@ -94,7 +96,7 @@ export function ShowcaseLedger({
                   justifyContent: 'center',
                 }}
               >
-                <Image source={avatar(p.avatarId).source} style={{ width: 20, height: 20 }} />
+                <AvatarIcon avatar={avatar(p.avatarId)} size={21} />
               </View>
               )}
               <Text
@@ -217,7 +219,7 @@ export function ShowcaseLedger({
         </Text>
       )}
       {host ? (
-        <Button selected disabled={locked} label={open ? 'Open voting' : 'Reveal scores'} onPress={tap(() => advance(open))} />
+        <Button selected disabled={locked} label={open ? 'Open voting' : 'Reveal scores'} onPress={() => advance(open)} />
       ) : (
         <View style={[s.button, { borderStyle: 'dashed' }]}>
           <Text style={s.label}>Waiting for the host</Text>

@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Image, Pressable, Text, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
+import { Animated, Easing, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { rules, type PublicSnapshot } from '@going-once/shared';
 import { BlockCard, Masthead, fonts, styles as s, theme } from './table';
-import { useFeedback } from './TableFeedback';
+import { useFeedback } from './feedback';
 import { nativeDriver, useOscillator } from './motion';
+import { AvatarIcon } from './AvatarIcon';
+import type { AvatarOption } from './avatars';
 
 type Player = PublicSnapshot['players'][number];
 
@@ -37,7 +39,7 @@ function BidPaddle({
   passed,
   you,
   still,
-  source,
+  avatar,
 }: {
   player: Player;
   active: boolean;
@@ -45,7 +47,7 @@ function BidPaddle({
   passed: boolean;
   you: boolean;
   still: boolean | null;
-  source: ImageSourcePropType;
+  avatar: AvatarOption;
 }) {
   const bob = useOscillator(active ? still : true, 900);
   const away = player.status !== 'connected';
@@ -88,7 +90,7 @@ function BidPaddle({
             overflow: 'hidden',
           }}
         >
-          <Image source={source} style={{ width: 22, height: 22 }} />
+          <AvatarIcon avatar={avatar} size={24} />
         </View>
         <View style={{ width: 6, height: 9, marginTop: -1, backgroundColor: theme.ink }} />
       </Animated.View>
@@ -200,6 +202,118 @@ function CollectionsFace({ room, me }: { room: PublicSnapshot; me: string }) {
   );
 }
 
+function CategoryBanner({
+  room,
+  collections,
+  narrow,
+  tight,
+  flip,
+  pulse,
+  highlight,
+}: {
+  room: PublicSnapshot;
+  collections: boolean;
+  narrow: boolean;
+  tight: boolean;
+  flip: () => void;
+  pulse: Animated.Value;
+  highlight: boolean;
+}) {
+  const scale = highlight ? pulse.interpolate({ inputRange: [0, 1], outputRange: [0.985, 1.025] }) : 1;
+  const diamond = <View style={{ width: 6, height: 6, backgroundColor: theme.gold, transform: [{ rotate: '45deg' }] }} />;
+  if (collections) {
+    return (
+      <View style={{ alignSelf: 'stretch', backgroundColor: theme.ink }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 54, paddingLeft: 12 }}>
+          <View style={{ flex: 1 }}>
+            <Text style={[s.mono, { color: theme.gold, fontSize: 9, letterSpacing: 1.5 }]}>Around the table</Text>
+            <Text
+              accessibilityRole="header"
+              numberOfLines={2}
+              style={{ color: theme.paper, fontSize: narrow || tight ? 16 : 20, fontWeight: '900', letterSpacing: -0.3 }}
+            >
+              Collections · {room.categoryName}
+            </Text>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Show the item on the block"
+            onPress={flip}
+            style={({ pressed }) => ({ minHeight: 48, minWidth: 52, paddingHorizontal: 12, justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}
+          >
+            <Text style={[s.mono, { color: theme.paper, textDecorationLine: 'underline' }]}>↻ Lot</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+  return (
+    <View style={{ alignSelf: 'stretch', backgroundColor: theme.ink }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 46, paddingLeft: 12 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={[s.mono, { color: theme.gold, fontSize: 9, letterSpacing: 1.5 }]}>Tonight&apos;s category</Text>
+          <Animated.Text
+            accessibilityRole="header"
+            numberOfLines={2}
+            style={{
+              color: theme.paper,
+              fontSize: narrow || tight ? 16 : 20,
+              fontWeight: '900',
+              letterSpacing: -0.3,
+              transformOrigin: 'left',
+              transform: [{ scale }],
+            }}
+          >
+            {room.categoryName}
+          </Animated.Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Show every player’s collection"
+          onPress={flip}
+          style={({ pressed }) => ({
+            minHeight: 46,
+            minWidth: 52,
+            paddingHorizontal: 12,
+            justifyContent: 'center',
+            opacity: pressed ? 0.7 : 1,
+          })}
+        >
+          <Text style={[s.mono, { color: theme.paper, textDecorationLine: 'underline' }]}>
+            {narrow ? '↻ Sets' : '↻ Collections'}
+          </Text>
+        </Pressable>
+      </View>
+      {room.categoryDescription && (
+        <>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 12 }}>
+            <View style={{ flex: 1, height: 1.5, backgroundColor: theme.gold }} />
+            {diamond}
+            <Text style={[s.mono, { color: theme.gold, fontSize: 8, letterSpacing: 1.7 }]}>The prompt</Text>
+            {diamond}
+            <View style={{ flex: 1, height: 1.5, backgroundColor: theme.gold }} />
+          </View>
+          <Text
+            style={{
+              color: theme.paper,
+              paddingHorizontal: 15,
+              paddingTop: 3,
+              paddingBottom: tight ? 6 : 9,
+              fontFamily: fonts.display,
+              fontStyle: 'italic',
+              fontSize: tight ? 13 : 15,
+              lineHeight: tight ? 16 : 19,
+              textAlign: 'center',
+            }}
+          >
+            “{room.categoryDescription}”
+          </Text>
+        </>
+      )}
+    </View>
+  );
+}
+
 /** Marquee bidding screen: the lot gets top billing on a tilted card, with the table's paddles beneath it. */
 export function LiveTable({
   room,
@@ -216,7 +330,7 @@ export function LiveTable({
   leave: () => void;
   locked: boolean;
   message: string;
-  avatar: (id: string) => { name: string; source: ImageSourcePropType };
+  avatar: (id: string) => AvatarOption;
 }) {
   const [height, measure] = useState(0);
   const viewport = useWindowDimensions();
@@ -258,10 +372,14 @@ export function LiveTable({
   const enter = useRef(new Animated.Value(1)).current;
   const bounce = useRef(new Animated.Value(1)).current;
   const turn = useRef(new Animated.Value(0)).current;
+  const flipping = useRef(false);
   const [back, showBack] = useState(false);
+  const revealPulse = useOscillator(reveal ? still : true, 720);
   const card = auction?.id ?? (reveal ? 'reveal-' + room.roundId : 'sold-' + (last?.auctionId ?? ''));
   useEffect(() => {
     showBack(false);
+    flipping.current = false;
+    turn.stopAnimation();
     turn.setValue(0);
     if (still !== false) {
       enter.setValue(1);
@@ -280,16 +398,24 @@ export function LiveTable({
     anim.start();
     return () => anim.stop();
   }, [high, still, bounce]);
-  // Flip to the collections side: turn edge-on, swap faces, turn back.
+  // Keep both faces mounted and ease one continuous half-turn; this avoids the old midpoint swap hitch.
   function flip() {
     play('tap');
+    if (flipping.current) return;
+    const next = !back;
+    showBack(next);
     if (still !== false) {
-      showBack((b) => !b);
+      turn.setValue(next ? 1 : 0);
       return;
     }
-    Animated.timing(turn, { toValue: 1, duration: 140, useNativeDriver: nativeDriver }).start(() => {
-      showBack((b) => !b);
-      Animated.timing(turn, { toValue: 0, duration: 160, useNativeDriver: nativeDriver }).start();
+    flipping.current = true;
+    Animated.timing(turn, {
+      toValue: next ? 1 : 0,
+      duration: 520,
+      easing: Easing.inOut(Easing.cubic),
+      useNativeDriver: nativeDriver,
+    }).start(() => {
+      flipping.current = false;
     });
   }
 
@@ -310,101 +436,79 @@ export function LiveTable({
       <BlockCard
         grow
         padded={false}
-        color={back ? theme.gold : theme.accent}
+        color={theme.accent}
+        backColor={theme.gold}
         shift={enter.interpolate({ inputRange: [0, 1], outputRange: [420, 0] })}
         rotate={enter.interpolate({ inputRange: [0, 1], outputRange: ['9deg', '-1.2deg'] })}
-        flip={turn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '90deg'] })}
+        turn={turn}
+        flipped={back}
+        back={
+          <>
+            <CategoryBanner
+              room={room}
+              collections
+              narrow={narrow}
+              tight={tight}
+              flip={flip}
+              pulse={revealPulse}
+              highlight={reveal}
+            />
+            <CollectionsFace room={room} me={me} />
+          </>
+        }
       >
-        <View
-          style={{
-            alignSelf: 'stretch',
-            flexDirection: 'row',
-            alignItems: 'center',
-            backgroundColor: theme.ink,
-            paddingLeft: 12,
-            minHeight: 46,
-          }}
-        >
-          <View style={{ flex: 1 }}>
-            <Text style={[s.mono, { color: theme.gold, fontSize: 9 }]}>Category</Text>
-            <Text
-              accessibilityRole="header"
-              numberOfLines={2}
-              style={{ color: theme.paper, fontSize: narrow || tight ? 16 : 20, fontWeight: '900', letterSpacing: -0.3 }}
-            >
-              {room.categoryName}
-            </Text>
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={back ? 'Show the item on the block' : 'Show every player’s collection'}
-            onPress={flip}
-            style={({ pressed }) => ({
-              minHeight: 46,
-              minWidth: 44,
-              paddingHorizontal: 12,
-              justifyContent: 'center',
-              opacity: pressed ? 0.7 : 1,
-            })}
+        <CategoryBanner
+          room={room}
+          collections={false}
+          narrow={narrow}
+          tight={tight}
+          flip={flip}
+          pulse={revealPulse}
+          highlight={reveal}
+        />
+        <View style={{ flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', gap: tight ? 3 : 8, padding: tight ? 4 : 14 }}>
+          <Text style={[s.mono, { letterSpacing: 1.5 }]}>{kicker}</Text>
+          <Animated.Text
+            adjustsFontSizeToFit
+            numberOfLines={3}
+            style={{
+              color: theme.ink,
+              fontSize: size,
+              lineHeight: size * 0.98,
+              fontWeight: '900',
+              letterSpacing: -size * 0.045,
+              textAlign: 'center',
+              textDecorationLine: tossed ? 'line-through' : 'none',
+              opacity: tossed ? 0.6 : 1,
+              transform: [
+                { scale: reveal ? revealPulse.interpolate({ inputRange: [0, 1], outputRange: [0.97, 1.035] }) : 1 },
+              ],
+            }}
           >
-            <Text style={[s.mono, { color: theme.paper, textDecorationLine: 'underline' }]}>
-              {back ? '⇄ Lot' : narrow ? '⇄ Sets' : '⇄ Collections'}
+            {headline}
+          </Animated.Text>
+          {auction && (
+            <View style={{ alignItems: 'center' }}>
+              <Text style={[s.mono, { fontSize: 10 }]}>{auction.leaderId ? 'High bid' : 'No bids yet'}</Text>
+              <Animated.Text
+                accessibilityLiveRegion="polite"
+                style={[
+                  s.money,
+                  { fontSize: tight ? 24 : 30, fontFamily: fonts.mono },
+                  { transform: [{ scale: bounce.interpolate({ inputRange: [0, 1], outputRange: [1.4, 1] }) }] },
+                ]}
+              >
+                {auction.leaderId ? '$' + auction.highBid : 'Opens at $1'}
+              </Animated.Text>
+            </View>
+          )}
+          {sold && last && !tossed && (
+            <Text style={[s.money, { fontSize: 20 }]}>
+              {name(last.winnerId)} · {last.price ? '$' + last.price : 'free'}
             </Text>
-          </Pressable>
+          )}
+          {tossed && <Text style={[s.text, { fontWeight: '800' }]}>Nobody gets it. Next item!</Text>}
         </View>
-        {room.categoryDescription && (
-          <Text style={{
-            alignSelf: 'stretch', backgroundColor: theme.ink, color: theme.paper,
-            paddingHorizontal: 12, paddingBottom: tight ? 4 : 7,
-            fontSize: tight ? 13 : 15, lineHeight: tight ? 16 : 19,
-          }}>
-            {room.categoryDescription}
-          </Text>
-        )}
-        {back ? (
-          <CollectionsFace room={room} me={me} />
-        ) : (
-          <View style={{ flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', gap: tight ? 3 : 8, padding: tight ? 4 : 14 }}>
-            <Text style={[s.mono, { letterSpacing: 1.5 }]}>{kicker}</Text>
-            <Text
-              adjustsFontSizeToFit
-              numberOfLines={3}
-              style={{
-                color: theme.ink,
-                fontSize: size,
-                lineHeight: size * 0.98,
-                fontWeight: '900',
-                letterSpacing: -size * 0.045,
-                textAlign: 'center',
-                textDecorationLine: tossed ? 'line-through' : 'none',
-                opacity: tossed ? 0.6 : 1,
-              }}
-            >
-              {headline}
-            </Text>
-            {auction && (
-              <View style={{ alignItems: 'center' }}>
-                <Text style={[s.mono, { fontSize: 10 }]}>{auction.leaderId ? 'High bid' : 'No bids yet'}</Text>
-                <Animated.Text
-                  accessibilityLiveRegion="polite"
-                  style={[
-                    s.money,
-                    { fontSize: tight ? 24 : 30, fontFamily: fonts.mono },
-                    { transform: [{ scale: bounce.interpolate({ inputRange: [0, 1], outputRange: [1.4, 1] }) }] },
-                  ]}
-                >
-                  {auction.leaderId ? '$' + auction.highBid : 'Opens at $1'}
-                </Animated.Text>
-              </View>
-            )}
-            {sold && last && !tossed && (
-              <Text style={[s.money, { fontSize: 20 }]}>
-                {name(last.winnerId)} · {last.price ? '$' + last.price : 'free'}
-              </Text>
-            )}
-            {tossed && <Text style={[s.text, { fontWeight: '800' }]}>Nobody gets it. Next item!</Text>}
-          </View>
-        )}
       </BlockCard>
       <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 2, paddingTop: 6 }}>
         {seated.map((p) => (
@@ -416,7 +520,7 @@ export function LiveTable({
             leading={!!auction?.leaderId && auction.leaderId === p.id}
             passed={!!auction?.passedIds.includes(p.id)}
             still={still}
-            source={avatar(p.avatarId).source}
+            avatar={avatar(p.avatarId)}
           />
         ))}
       </View>

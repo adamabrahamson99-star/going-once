@@ -110,6 +110,34 @@ pop('down.wav', 760, 430);
   wav('tap.wav', s, SR, 0.3);
 }
 
+// Tap 2: a warm auction-chip clack with a tiny double bounce.
+{
+  const s = buffer(0.11);
+  const noise = rng(29);
+  for (const start of [0, 0.032]) {
+    for (let i = Math.floor(start * SR); i < s.length; i++) {
+      const t = i / SR - start;
+      const body = Math.sin(TAU * 720 * t) * 0.65 + Math.sin(TAU * 1180 * t) * 0.3;
+      const click = (noise() * 2 - 1) * 0.18;
+      s[i] += (body + click) * fadeIn(t, 0.001) * Math.exp(-t / 0.014) * (start ? 0.5 : 1);
+    }
+  }
+  wav('tap2.wav', s, SR, 0.34);
+}
+
+// Tap 3: a short, bright ticket-stub pluck.
+{
+  const s = buffer(0.14);
+  let phase = 0;
+  for (let i = 0; i < s.length; i++) {
+    const t = i / SR;
+    const f = t < 0.045 ? 660 : 880;
+    phase += (TAU * f) / SR;
+    s[i] = (Math.sin(phase) + 0.22 * Math.sin(phase * 2.01)) * fadeIn(t, 0.002) * Math.exp(-t / 0.04);
+  }
+  wav('tap3.wav', s, SR, 0.36);
+}
+
 // ---------- Background loop (22.05 kHz) ----------
 // A mellow lounge groove: electric piano chords, round bass, brushes and a sparse vibraphone line.
 {
@@ -230,5 +258,9 @@ pop('down.wav', 760, 430);
     lp += 0.45 * (loop[i] - lp);
     loop[i] = lp;
   }
+  // Remove any final sub-sample DC step at the wrap point without flattening the musical attack.
+  const seam = Math.round(0.04 * R);
+  const correction = loop[length - 1] - loop[0];
+  for (let i = 0; i < seam; i++) loop[i] += correction * (1 - i / seam);
   wav('music.wav', loop, R, 0.7);
 }

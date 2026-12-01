@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Button, styles as s, theme } from './table';
-import { useFeedback } from './TableFeedback';
+import { useFeedback } from './feedback';
 
 /**
  * Bid dock: [-5][-1] $amount [+1][+5], then Pass and Bid. Amounts are totals, clamped to [high + 1, balance].
@@ -55,6 +55,7 @@ export function AuctionDock({
             : 'No passes left this round'
       }
       disabled={locked || (!contested && passes <= 0)}
+      sound={false}
       onPress={() => {
         sound('down');
         play();
@@ -72,6 +73,7 @@ export function AuctionDock({
             selected
             label="Take it free"
             disabled={locked}
+            sound={false}
             onPress={() => {
               sound('bid');
               play(0);
@@ -89,8 +91,8 @@ export function AuctionDock({
         </Text>
       )}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <Button label="−5" accessibilityLabel="Lower bid by five dollars" onPress={() => step(-5)} disabled={lower} />
-        <Button label="−1" accessibilityLabel="Lower bid by one dollar" onPress={() => step(-1)} disabled={lower} />
+        <Button sound={false} label="−5" accessibilityLabel="Lower bid by five dollars" onPress={() => step(-5)} disabled={lower} />
+        <Button sound={false} label="−1" accessibilityLabel="Lower bid by one dollar" onPress={() => step(-1)} disabled={lower} />
         <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
           <Text style={{ color: theme.ink, fontSize: 28, fontWeight: '900' }}>$</Text>
           <TextInput
@@ -116,8 +118,8 @@ export function AuctionDock({
             }}
           />
         </View>
-        <Button label="+1" accessibilityLabel="Raise bid by one dollar" onPress={() => step(1)} disabled={raise} />
-        <Button label="+5" accessibilityLabel="Raise bid by five dollars" onPress={() => step(5)} disabled={raise} />
+        <Button sound={false} label="+1" accessibilityLabel="Raise bid by one dollar" onPress={() => step(1)} disabled={raise} />
+        <Button sound={false} label="+5" accessibilityLabel="Raise bid by five dollars" onPress={() => step(5)} disabled={raise} />
       </View>
       <View style={{ flexDirection: 'row', gap: 10 }}>
         {pass}
@@ -126,6 +128,7 @@ export function AuctionDock({
           selected
           label={'Bid $' + (input || '—')}
           disabled={locked || !valid}
+          sound={false}
           onPress={() => {
             sound('bid');
             play(total);

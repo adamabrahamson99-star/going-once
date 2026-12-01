@@ -26,6 +26,7 @@ import {
 } from '@going-once/shared';
 import { PrismaClient } from './generated/prisma/client.ts';
 import { multiplayer } from './multiplayer.ts';
+import { auctionTiming } from '@going-once/game-engine';
 
 function database(url: string) {
   return new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
@@ -427,7 +428,7 @@ test('multiplayer acceptance on a disposable PostgreSQL database', { timeout: 90
     await importCatalog(db, csv, 'csv', 'test-v2');
     assert.deepEqual((await db.round.findUniqueOrThrow({ where })).privateQueue, before.privateQueue);
     assert.equal(await db.item.count({ where: { categoryId: category.id } }), 24);
-    await advance(2000);
+    await advance(auctionTiming.categoryRevealMs);
     let current = await synced(g.host, g.lobbyId);
     const tossedId = current.auction!.id;
     while (current.auction) {
@@ -479,7 +480,7 @@ test('multiplayer acceptance on a disposable PostgreSQL database', { timeout: 90
           .errorCode,
         'INVALID_PHASE',
       );
-      await advance(2000);
+      await advance(auctionTiming.categoryRevealMs);
       const state = await synced(host, lobbyId);
       assert.equal(state.auction?.deadline, null);
       const active = state.auction!.activePlayerId === g.hostId ? host : peer;
@@ -517,7 +518,7 @@ test('multiplayer acceptance on a disposable PostgreSQL database', { timeout: 90
     'M05 restart midlot catches an expired deadline with one charge and durable receipts',
     async () => {
       const g = await game(30);
-      await advance(2000);
+      await advance(auctionTiming.categoryRevealMs);
       const state = await synced(g.host, g.lobbyId);
       const leader = state.auction!.activePlayerId === g.hostId ? g.host : g.peer;
       const scope = { ...auctionScope(state), actionId: randomUUID() };
@@ -548,7 +549,7 @@ test('multiplayer acceptance on a disposable PostgreSQL database', { timeout: 90
 
   await t.test('an overdue challenge settles before later permanent departures', async () => {
     const g = await game(null);
-    await advance(2000);
+    await advance(auctionTiming.categoryRevealMs);
     const state = await synced(g.host, g.lobbyId);
     const leader = state.auction!.activePlayerId === g.hostId ? g.host : g.peer;
     const scope = auctionScope(state);
@@ -817,7 +818,7 @@ test('multiplayer acceptance on a disposable PostgreSQL database', { timeout: 90
         tables.push({ host, lobbyId, clients });
       }
       for (const { host, lobbyId } of tables) assert.ok((await host.send('game:start', {}, { lobbyId })).ok);
-      await advance(2000);
+      await advance(auctionTiming.categoryRevealMs);
       await until(() => tables.every(({ host, lobbyId }) => !!host.states.get(lobbyId)?.auction));
       const actionIds: string[] = [];
       const delays = await Promise.all(

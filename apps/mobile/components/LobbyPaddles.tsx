@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Animated, Image, Pressable, Text, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
+import { Animated, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import {
   budgetPresets,
   nextPreset,
@@ -14,8 +14,10 @@ import {
 import { packLabel } from '../services/catalog';
 import { ThemePicker } from './ThemePicker';
 import { BlockCard, Button, Masthead, fonts, styles as s, theme } from './table';
-import { useFeedback } from './TableFeedback';
+import { useFeedback } from './feedback';
 import { sway, useOscillator } from './motion';
+import { AvatarIcon } from './AvatarIcon';
+import type { AvatarOption } from './avatars';
 
 const SEATS = 8;
 const tilts = [-6, 4, -3, 5, 3, -5, 4, -4];
@@ -53,7 +55,7 @@ export function LobbyPaddles({
   host: boolean;
   locked: boolean;
   message: string;
-  avatar: (id: string) => { name: string; source: ImageSourcePropType };
+  avatar: (id: string) => AvatarOption;
   leave: () => void;
   copy: () => void;
   share: () => void;
@@ -219,7 +221,7 @@ export function LobbyPaddles({
                     }}
                   >
                     {p ? (
-                      <Image source={avatar(p.avatarId).source} style={{ width: head.img, height: head.img }} />
+                      <AvatarIcon avatar={avatar(p.avatarId)} size={head.img + 2} />
                     ) : (
                       <Text style={{ color: theme.ink, fontSize: 24, fontWeight: '900' }}>+</Text>
                     )}

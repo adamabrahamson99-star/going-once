@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  changePresence, expireDeadline, passesOf, playTurn, queueSize, roundComplete, startRound, timerKey,
+  auctionTiming, changePresence, expireDeadline, passesOf, playTurn, queueSize, roundComplete, startRound, timerKey,
   type Round, type RoundInput, type Transition,
 } from './auction.ts';
 
@@ -39,6 +39,14 @@ function play(round: Round, actor: string, now: number, amount?: number): Round 
   const cmd = amount === undefined ? { kind: 'pass', turnId } : { kind: 'bid', turnId, amount };
   return accepted(playTurn(round, actor, cmd, now));
 }
+
+test('the category and prompt remain on screen for the extended reveal window', () => {
+  const started = startRound(fixture(2), 1_000, () => 0);
+  assert.equal(started.stage.phase, 'CATEGORY_REVEAL');
+  assert.equal(started.stage.deadline, 1_000 + auctionTiming.categoryRevealMs);
+  assert.equal(expireDeadline(started, timerKey(started), started.stage.deadline - 1).ok, false);
+  assert.equal(accepted(expireDeadline(started, timerKey(started), started.stage.deadline)).stage.phase, 'AUCTION_ACTIVE');
+});
 
 const passes = (r: Round) => Object.fromEntries(r.seats.map(s => [s.id, passesOf(s)]));
 
@@ -312,7 +320,7 @@ test('disconnect grace, earlier configured deadlines and reconnect use the serve
   assert.equal(turn(tick(r)).activeId, 'B');
 
   const timed = accepted(changePresence(open(), 'A', 'disconnected', 28000));
-  assert.equal(turn(timed).deadline, 32000);
+  assert.equal(turn(timed).deadline, auctionTiming.categoryRevealMs + 30000);
   const offlineBeforeTurn = accepted(changePresence(open(fixture(2, 3, 10, null)), 'B', 'disconnected', 2010));
   assert.equal(turn(play(offlineBeforeTurn, 'A', 5000)).deadline, 15000);
 });
@@ -328,7 +336,7 @@ test('rounds saved before passes existed still play: missing passes read as a fu
 test('initialization validates and snapshots seats, settings, item order, ratings and passes', () => {
   const input = fixture();
   const r = startRound(input, 100, () => 2);
-  assert.equal(r.stage.deadline, 2100);
+  assert.equal(r.stage.deadline, 100 + auctionTiming.categoryRevealMs);
   assert.equal(r.initialAnchor, 2);
   assert.deepEqual(passes(r), { A: 3, B: 3, C: 3 });
   assert.equal(queueSize(3, 3), 18);

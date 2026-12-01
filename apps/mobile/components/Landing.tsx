@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, Platform, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { Button, fonts, styles as s, theme } from './table';
-import { useFeedback } from './TableFeedback';
+import { useFeedback } from './feedback';
 
 export type LandingPanel = '' | 'How to play' | 'Recent games' | 'Preferences';
 const native = Platform.OS !== 'web';
