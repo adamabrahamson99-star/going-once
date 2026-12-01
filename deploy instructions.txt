@@ -18,7 +18,7 @@ Before you start
 
 1. CONNECT TO THE SERVER
 ------------------------
-ssh <you>@<your-hetzner-host>
+ssh -o IdentitiesOnly=yes -i "$env:USERPROFILE\.ssh\hetzner_atlas" adam@5.78.216.214
 
 
 2. DEPLOY

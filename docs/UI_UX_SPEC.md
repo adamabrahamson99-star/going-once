@@ -8,7 +8,7 @@ The player catalog now uses 24 original costumed animal portraits with lightly m
 |---|---|
 | Home | Going Once wordmark, Host, Join, Recent Games, How to Play, Settings, optional resume |
 | Guest setup | Name and avatar grid; reuse local preferences |
-| Join | Six-character code uppercase, validation, errors, resume if credential matches |
+| Join | Non-scrolling single-screen entry; four-character code uppercase, validation, errors, resume if credential matches |
 | Lobby | Code copy/share, eight seats, host badge, connection, kick pregame, editable themes/settings host only, start validation |
 | Themes | Sports/Entertainment/Food & Drink free, expansion locked state and purchase/restore; guests read-only |
 | Settings | (v2.1) No separate page. Lobby buttons cycle Budget $10–50, Slots 3–5, Timer off/30s/1m and Rounds 1–5; Theme opens a card picker with a scrolling category list per pack. Voting is automatic with 3+ players. |
