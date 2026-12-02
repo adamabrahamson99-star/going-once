@@ -1,5 +1,9 @@
 # Decision record and unresolved inputs
 
+## Animated scoring owner decision (2026-12-01)
+
+Round and final scoring screens present players in a shuffled visual order while their score bars fill, announce the top score, and then quickly settle into the authoritative ranking. First, second and third place receive small gold, silver and bronze position medals; official competition ties keep their shared rank and matching medal. Round results animate the current round score, while final results animate cumulative totals. This sequence is presentation-only and never changes server results. Reduced Motion skips directly to the completed ranked standings.
+
 ## Simultaneous bidding owner decisions (2026-12-01)
 
 These decisions supersede the turn-based auction, per-player passes, free post-bid drop-outs and

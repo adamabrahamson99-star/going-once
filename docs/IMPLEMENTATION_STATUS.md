@@ -1,5 +1,17 @@
 # Implementation status
 
+## Milestone 7 animated scoring (2026-12-01)
+
+Round and final results now open with players in a one-time shuffled presentation order and concealed exact totals. Each player's proportional score bar fills, the top score receives a short gold marquee announcement and sound cue, and the rows then animate into the server's official ranking. The first three official positions receive compact gold, silver and bronze medals; tied players retain the same authoritative rank and medal. Player avatars, tappable item/vote/money scorecards, host progression controls and scroll support for a full eight-player table remain available. Final results use cumulative totals. Reduced Motion skips the sequence and renders the finished standings immediately.
+
+| Verification | Result |
+| --- | --- |
+| `npm run lint` | Passed. |
+| `npm run typecheck` | Passed across all workspaces. |
+| `npm test` | 22 passed, including scoring math and competition ties. |
+| `expo export --platform all` | Android, iOS and web exports succeeded. |
+| Scoring browser check | Passed animated round results at 320 × 568 and reduced-motion final results at 390 × 844; verified shuffled start, score-bar growth, winner announcement, official reorder, cumulative scoring and podium medals. |
+
 ## Simultaneous bidding and shared lot passes (2026-12-01)
 
 The owner replaced turn-based auctions with simultaneous bidding. Every lot now has a persisted 3-second

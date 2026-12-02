@@ -386,6 +386,7 @@ export default function Home() {
                 me={me}
                 host={host}
                 locked={locked}
+                avatar={avatarFor}
                 send={(event, payload) =>
                   void command(event, payload, { gameId: room.gameId!, roundId: room.roundId! })
                 }
