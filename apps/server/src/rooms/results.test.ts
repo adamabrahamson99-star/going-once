@@ -19,13 +19,13 @@ function room(balances: number[], ballots: Record<string, string>, departed: str
   }));
   const round: Round = {
     roundId: 'r',
-    settings: { budget: 50, slots: 1, turnSeconds: null },
+    settings: { budget: 50, slots: 1, auctionSeconds: 15 },
     items: ids.map((id, i) => ({ id: 'i' + i, name: 'Item ' + i, rating: 80 })),
-    seats: ids.map((id, i) => ({ id, balance: balances[i]!, presence: 'connected', passes: 3 })),
-    initialAnchor: 0,
+    seats: ids.map((id, i) => ({ id, balance: balances[i]!, presence: 'connected' })),
     revision: 1,
     stage: { phase: 'SHOWCASE', deadline: null },
     awards: ids.map((id, i) => ({ itemId: 'i' + i, winnerId: id, price: 0, reason: 'winning-bid' as const })),
+    sharedLotPassesUsed: 0,
   };
   return {
     id: 'room',

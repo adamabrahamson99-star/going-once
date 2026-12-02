@@ -3,58 +3,50 @@ import { Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Button, styles as s, theme } from './table';
 import { useFeedback } from './feedback';
 
-/**
- * Bid dock: [-5][-1] $amount [+1][+5], then Pass and Bid. Amounts are totals, clamped to [high + 1, balance].
- * Declining a lot nobody has bid on costs one of the round's passes; with none left you must open the
- * bidding. Once someone is winning (contested), Drop out is free. A player with $0 on a lot nobody has
- * bid on can take it free or spend a pass.
- */
+/** Simultaneous bid dock. Bids are totals; Drop Out permanently removes this player from the lot. */
 export function AuctionDock({
   high,
   balance,
-  passes,
-  contested,
+  hasBid,
+  holdingHighBid,
+  lotPassesRemaining,
+  dropDisabled,
   locked,
   play,
 }: {
   high: number;
   balance: number;
-  passes: number;
-  contested: boolean;
+  hasBid: boolean;
+  holdingHighBid: boolean;
+  lotPassesRemaining: number;
+  dropDisabled: boolean;
   locked: boolean;
   play: (amount?: number) => void;
 }) {
   const { play: sound } = useFeedback();
-  const min = high + 1;
+  const min = hasBid ? high + 1 : balance === 0 ? 0 : 1;
   const [input, set] = useState(String(min));
   const total = Number(input);
-  const valid = /^\d+$/.test(input) && total >= min && total <= balance;
+  const valid = !holdingHighBid && /^\d+$/.test(input) && total >= min && total <= balance;
   const step = (n: number) => {
     sound(n > 0 ? 'up' : 'down');
     set(String(Math.min(balance, Math.max(min, (Number.isSafeInteger(total) ? total : min) + n))));
   };
-  const lower = locked || !(total > min),
-    raise = locked || !(total < balance);
+  const lower = locked || holdingHighBid || !(total > min);
+  const raise = locked || holdingHighBid || !(total < balance);
   const narrow = useWindowDimensions().width < 360;
-  const passLabel = contested
-    ? 'Drop out'
-    : passes > 0
-      ? 'Pass · ' + passes + (narrow ? '' : ' left')
-      : narrow
-        ? 'Pass · 0'
-        : 'No passes left';
-  const pass = (
+  const drop = (
     <Button
       flex={1}
-      label={passLabel}
+      label={dropDisabled ? 'Must Bid' : 'Drop Out'}
       accessibilityLabel={
-        contested
-          ? 'Drop out, free, someone else is winning'
-          : passes > 0
-            ? 'Pass, ' + passes + ' left this round'
-            : 'No passes left this round'
+        dropDisabled
+          ? 'Drop out unavailable. The lobby used all shared passes, so you must bid.'
+          : hasBid
+          ? 'Drop out of this lot permanently. Accepted bids remain binding.'
+          : 'Drop out permanently. If everyone drops out, the lobby passes this lot.'
       }
-      disabled={locked || (!contested && passes <= 0)}
+      disabled={locked || dropDisabled}
       sound={false}
       onPress={() => {
         sound('down');
@@ -62,16 +54,18 @@ export function AuctionDock({
       }}
     />
   );
-  if (balance === 0 && high === 0) {
+
+  if (!hasBid && balance === 0) {
     return (
       <View style={s.dock}>
-        <Text style={[s.text, { fontSize: 15 }]}>You have $0. Take it free, or spend a pass to skip it.</Text>
+        <Text style={[s.text, { fontSize: 15 }]}>You have $0. Claim it free or drop out of this lot.</Text>
+        <Text style={[s.mono, { textAlign: 'center' }]}>{lotPassesRemaining} shared lot passes left</Text>
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          {pass}
+          {drop}
           <Button
             flex={2}
             selected
-            label="Take it free"
+            label="Claim for $0"
             disabled={locked}
             sound={false}
             onPress={() => {
@@ -83,13 +77,18 @@ export function AuctionDock({
       </View>
     );
   }
+
   return (
     <View style={s.dock}>
-      {!contested && passes <= 0 && (
-        <Text style={[s.mono, { textAlign: 'center' }]}>
-          {narrow ? 'No passes · open the bidding' : 'Out of passes · you must open the bidding'}
-        </Text>
-      )}
+      <Text style={[s.mono, { textAlign: 'center' }]}>
+        {holdingHighBid
+          ? 'Your bid is highest · it remains binding if you drop out'
+          : !hasBid
+            ? lotPassesRemaining + ' shared lot passes left'
+            : narrow
+              ? 'Timer resets after every bid'
+              : 'The inactivity timer resets after every accepted bid'}
+      </Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <Button sound={false} label="−5" accessibilityLabel="Lower bid by five dollars" onPress={() => step(-5)} disabled={lower} />
         <Button sound={false} label="−1" accessibilityLabel="Lower bid by one dollar" onPress={() => step(-1)} disabled={lower} />
@@ -99,8 +98,8 @@ export function AuctionDock({
             accessibilityLabel="Total bid in dollars"
             keyboardType="number-pad"
             value={input}
-            onChangeText={(v) => set(v.replace(/\D/g, ''))}
-            editable={!locked}
+            onChangeText={(value) => set(value.replace(/\D/g, ''))}
+            editable={!locked && !holdingHighBid}
             maxLength={5}
             selectTextOnFocus
             style={{
@@ -122,11 +121,11 @@ export function AuctionDock({
         <Button sound={false} label="+5" accessibilityLabel="Raise bid by five dollars" onPress={() => step(5)} disabled={raise} />
       </View>
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        {pass}
+        {drop}
         <Button
           flex={2}
           selected
-          label={'Bid $' + (input || '—')}
+          label={holdingHighBid ? 'Highest bid is yours' : 'Bid $' + (input || '—')}
           disabled={locked || !valid}
           sound={false}
           onPress={() => {

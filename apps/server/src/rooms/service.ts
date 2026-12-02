@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expireDeadline, playTurn, timerKey } from '@going-once/game-engine';
+import { expireDeadline, playAuction, timerKey } from '@going-once/game-engine';
 import {
   createDefaultLobbySettings,
   payloads,
@@ -55,8 +55,7 @@ function maintain(room: Room, now: number) {
       if (result.ok) game!.round = result.state;
     }
   }
-  // After downtime, honor a winning bid whose challenge deadline expired before
-  // the seats forfeited. A newly presented turn gets its full time from recovery.
+  // After downtime, honor an inactivity deadline that expired before seats forfeited.
   const departures = room.members
     .filter((m) => m.disconnectedAt !== null && m.disconnectedAt + forfeitureMs <= now)
     .sort((a, b) => a.disconnectedAt! - b.disconnectedAt!);
@@ -100,22 +99,21 @@ async function apply(tx: Tx, room: Room, sessionId: string, event: Command, e: E
     electHost(room, now);
     return;
   }
-  if (event === 'auction:pass' || event === 'auction:bid') {
+  if (event === 'auction:dropOut' || event === 'auction:bid') {
     const game = room.game;
     if (!game || game.round.stage.phase !== 'AUCTION_ACTIVE') reject('INVALID_PHASE');
     const i = game.round.awards.length;
     if (
       e.gameId !== game.id ||
       e.roundId !== game.round.roundId ||
-      e.auctionId !== game.auctionIds[i] ||
-      e.turnId !== game.round.stage.turnId
+      e.auctionId !== game.auctionIds[i]
     )
       reject('STALE_ACTION');
     const cmd =
       event === 'auction:bid'
-        ? { kind: 'bid', ...payloads[event].parse(e.payload), turnId: e.turnId }
-        : { kind: 'pass', turnId: e.turnId };
-    const result = playTurn(game.round, actor.id, cmd, now);
+        ? { kind: 'bid', ...payloads[event].parse(e.payload) }
+        : { kind: 'dropOut' as const };
+    const result = playAuction(game.round, actor.id, cmd, now);
     if (!result.ok) reject(result.error);
     // A $0 claim by a broke player is not a bid; the auction row records its $0 price.
     if (cmd.kind === 'bid' && 'amount' in cmd && cmd.amount > 0) {

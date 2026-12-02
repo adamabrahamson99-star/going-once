@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, Text, View, useWindowDimensions } from 'react-native';
-import { rules, type PublicSnapshot } from '@going-once/shared';
+import type { PublicSnapshot } from '@going-once/shared';
 import { BlockCard, Masthead, fonts, styles as s, theme } from './table';
 import { useFeedback } from './feedback';
 import { nativeDriver, useOscillator } from './motion';
@@ -9,72 +9,43 @@ import type { AvatarOption } from './avatars';
 
 type Player = PublicSnapshot['players'][number];
 
-/** Filled and empty dots for the passes a player has left this round. */
-function PassDots({ left, dark }: { left: number; dark?: boolean }) {
-  const color = dark ? theme.paper : theme.ink;
-  return (
-    <View style={{ flexDirection: 'row', gap: 3 }}>
-      {Array.from({ length: rules.passesPerRound }, (_, i) => (
-        <View
-          key={i}
-          style={{
-            width: 6,
-            height: 6,
-            borderRadius: 3,
-            borderWidth: 1,
-            borderColor: color,
-            backgroundColor: i < left ? color : 'transparent',
-          }}
-        />
-      ))}
-    </View>
-  );
-}
-
-/** A small bidder paddle: the active bidder's paddle is inked and bobs; the leader's says LEADING. */
+/** A small bidder paddle showing only public auction facts: high bid, dropped out and wallet. */
 function BidPaddle({
   player,
-  active,
-  leading,
-  passed,
+  highest,
+  dropped,
   you,
   still,
   avatar,
 }: {
   player: Player;
-  active: boolean;
-  leading: boolean;
-  passed: boolean;
+  highest: boolean;
+  dropped: boolean;
   you: boolean;
   still: boolean | null;
   avatar: AvatarOption;
 }) {
-  const bob = useOscillator(active ? still : true, 900);
+  const bob = useOscillator(highest ? still : true, 900);
   const away = player.status !== 'connected';
-  const passes = player.passes ?? rules.passesPerRound;
   return (
     <View
       accessible
       accessibilityLabel={
         player.name +
         (you ? ' (you)' : '') +
-        (active ? ', bidding now' : '') +
-        (leading ? ', leading' : '') +
-        (passed ? ', passed on this lot' : '') +
+        (highest ? ', holds the highest bid' : '') +
+        (dropped ? ', dropped out of this lot' : '') +
         ', ' +
         player.balance +
-        ' dollars left, ' +
-        passes +
-        (passes === 1 ? ' pass' : ' passes') +
-        ' left' +
+        ' dollars left' +
         (away ? ', ' + player.status : '')
       }
-      style={{ flex: 1, maxWidth: 68, alignItems: 'center', opacity: away || passed ? 0.5 : 1 }}
+      style={{ flex: 1, maxWidth: 68, alignItems: 'center', opacity: away || dropped ? 0.5 : 1 }}
     >
       <Animated.View
         style={{
           alignItems: 'center',
-          transform: [{ translateY: bob.interpolate({ inputRange: [0, 1], outputRange: [active ? -8 : 0, 0] }) }],
+          transform: [{ translateY: bob.interpolate({ inputRange: [0, 1], outputRange: [highest ? -8 : 0, 0] }) }],
         }}
       >
         <View
@@ -82,9 +53,9 @@ function BidPaddle({
             width: 34,
             height: 31,
             borderRadius: 17,
-            borderWidth: active ? 3 : 2,
+            borderWidth: highest ? 3 : 2,
             borderColor: theme.ink,
-            backgroundColor: active ? theme.ink : leading ? theme.accent : theme.paper,
+            backgroundColor: highest ? theme.accent : theme.paper,
             alignItems: 'center',
             justifyContent: 'center',
             overflow: 'hidden',
@@ -100,26 +71,23 @@ function BidPaddle({
           {
             color: theme.ink,
             fontSize: 11,
-            fontWeight: active ? '900' : '700',
+            fontWeight: highest ? '900' : '700',
             marginTop: 2,
             paddingHorizontal: 4,
             borderRadius: 3,
             overflow: 'hidden',
           },
-          active && { backgroundColor: theme.ink, color: theme.paper },
+          highest && { backgroundColor: theme.ink, color: theme.paper },
         ]}
       >
         {you ? 'You' : player.name}
       </Text>
       <Text
         numberOfLines={1}
-        style={[s.mono, { fontSize: 8, letterSpacing: 0.4, marginTop: 1 }, !leading && !passed && { opacity: 0.75 }]}
+        style={[s.mono, { fontSize: 8, letterSpacing: 0.4, marginTop: 1 }, !highest && !dropped && { opacity: 0.75 }]}
       >
-        {leading ? 'Leading' : passed ? 'Passed' : '$' + (player.balance ?? 0)}
+        {highest ? 'High bid' : dropped ? 'Out' : '$' + (player.balance ?? 0)}
       </Text>
-      <View style={{ marginTop: 2 }}>
-        <PassDots left={passes} />
-      </View>
     </View>
   );
 }
@@ -341,6 +309,7 @@ export function LiveTable({
   const sold = room.phase === 'AUCTION_RESOLVED';
   const tossed = sold && last?.reason === 'tossed';
   const reveal = room.phase === 'CATEGORY_REVEAL';
+  const opening = room.phase === 'LOT_COUNTDOWN';
   const name = (id: string | null | undefined) => room.players.find((p) => p.id === id)?.name ?? '';
   const lot = room.history.length + (sold ? 0 : 1);
   // Tossed lots make the total unpredictable, so count the slots still to fill instead.
@@ -348,8 +317,7 @@ export function LiveTable({
     .filter((p) => p.status !== 'departed')
     .reduce((n, p) => n + Math.max(0, room.settings.slots - p.collection.length), 0);
   const mine = room.players.find((p) => p.id === me);
-  const timer =
-    auction?.deadline == null ? '' : ' · ' + Math.max(0, Math.ceil((auction.deadline - time) / 1000)) + 's';
+  const seconds = auction?.deadline == null ? null : Math.max(0, Math.ceil((auction.deadline - time) / 1000));
   const headline = reveal ? (room.categoryName ?? '') : (auction?.itemName ?? last?.itemName ?? '');
   const tight = viewport.height < 650 || (height > 0 && height < 400);
   // Long catalog names (up to ~62 characters) must fit in three lines; web ignores adjustsFontSizeToFit.
@@ -361,12 +329,14 @@ export function LiveTable({
   const kicker = reveal
     ? 'Round ' + room.roundIndex + ' · New category'
     : tossed
-      ? 'Tossed · everyone passed'
+      ? 'Tossed · everyone dropped out'
       : sold
         ? last?.price
           ? 'Sold'
           : 'Free claim'
-        : 'On the block';
+        : opening
+          ? 'Get ready to bid'
+          : 'On the block';
 
   // Each new lot (or category card) slides onto the block; the high bid bounces when it rises.
   const enter = useRef(new Animated.Value(1)).current;
@@ -375,6 +345,7 @@ export function LiveTable({
   const flipping = useRef(false);
   const [back, showBack] = useState(false);
   const revealPulse = useOscillator(reveal ? still : true, 720);
+  const openingPulse = useOscillator(opening ? still : true, 440);
   const card = auction?.id ?? (reveal ? 'reveal-' + room.roundId : 'sold-' + (last?.auctionId ?? ''));
   useEffect(() => {
     showBack(false);
@@ -487,9 +458,22 @@ export function LiveTable({
           >
             {headline}
           </Animated.Text>
-          {auction && (
+          {auction && opening ? (
+            <View style={{ alignItems: 'center' }} accessibilityLiveRegion="assertive">
+              <Animated.Text
+                style={[
+                  s.money,
+                  { fontSize: tight ? 36 : 48, fontFamily: fonts.mono },
+                  { transform: [{ scale: openingPulse.interpolate({ inputRange: [0, 1], outputRange: [0.88, 1.12] }) }] },
+                ]}
+              >
+                {seconds ?? 3}
+              </Animated.Text>
+              <Text style={[s.mono, { fontSize: 10 }]}>Bidding begins</Text>
+            </View>
+          ) : auction ? (
             <View style={{ alignItems: 'center' }}>
-              <Text style={[s.mono, { fontSize: 10 }]}>{auction.leaderId ? 'High bid' : 'No bids yet'}</Text>
+              <Text style={[s.mono, { fontSize: 10 }]}>{auction.highestBidderId ? 'Highest bid' : 'No bids yet'}</Text>
               <Animated.Text
                 accessibilityLiveRegion="polite"
                 style={[
@@ -498,10 +482,10 @@ export function LiveTable({
                   { transform: [{ scale: bounce.interpolate({ inputRange: [0, 1], outputRange: [1.4, 1] }) }] },
                 ]}
               >
-                {auction.leaderId ? '$' + auction.highBid : 'Opens at $1'}
+                {auction.highestBidderId ? '$' + auction.highBid : 'Opens at $1'}
               </Animated.Text>
             </View>
-          )}
+          ) : null}
           {sold && last && !tossed && (
             <Text style={[s.money, { fontSize: 20 }]}>
               {name(last.winnerId)} · {last.price ? '$' + last.price : 'free'}
@@ -516,9 +500,8 @@ export function LiveTable({
             key={p.id}
             player={p}
             you={p.id === me}
-            active={auction?.activePlayerId === p.id}
-            leading={!!auction?.leaderId && auction.leaderId === p.id}
-            passed={!!auction?.passedIds.includes(p.id)}
+            highest={!!auction?.highestBidderId && auction.highestBidderId === p.id}
+            dropped={!!auction?.droppedOutIds.includes(p.id)}
             still={still}
             avatar={avatar(p.avatarId)}
           />
@@ -527,13 +510,17 @@ export function LiveTable({
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
         <Text numberOfLines={1} style={[s.text, { fontWeight: '800', flexShrink: 1, fontSize: 16 }]}>
           {auction
-            ? (auction.activePlayerId === me ? 'Your turn' : name(auction.activePlayerId) + '’s turn') + timer
+            ? opening
+              ? 'Bidding opens in ' + (seconds ?? 3) + 's'
+              : auction.highestBidderId
+                ? (seconds ?? 0) + 's until sold · resets on every bid'
+                : 'Bidding open · waiting for the first bid'
             : reveal
-              ? 'Budgets and passes reset'
+              ? 'Budgets and shared lot passes reset'
               : 'Next lot coming up'}
         </Text>
         <Text style={[s.text, { fontSize: 15 }]}>
-          Wallet ${mine?.balance ?? 0} · {mine?.collection.length ?? 0}/{room.settings.slots} filled
+          Wallet ${mine?.balance ?? 0} · {mine?.collection.length ?? 0}/{room.settings.slots} · {room.lotPassesRemaining ?? 0} passes
         </Text>
       </View>
       {!!message && (

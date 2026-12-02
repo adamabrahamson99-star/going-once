@@ -1,6 +1,40 @@
 # Authoritative rules
 
-## v2.1 rules (owner decisions, 2026-11-30)
+## Simultaneous auction rules (owner decisions, 2026-12-01)
+
+These rules replace all turn-based auction and per-player-pass rules below.
+
+- **Opening.** Each lot appears with a persisted, server-authoritative 3-second countdown. Player actions
+  are rejected until it expires. Bidding then opens for every connected, eligible player at once with no
+  active seat, leader or challenger role.
+- **Bids.** Bids are binding whole-dollar totals. The first paid bid is at least $1; a player with a $0
+  balance may make a $0 claim on an unbid lot. Every later bid must exceed the current high bid by at
+  least $1 and may not exceed the bidder's balance. The current highest bidder cannot raise their own bid.
+  Only the winner pays, atomically with ownership at settlement.
+- **Inactivity timer.** Lobby presets are 10 / 15 / 20 / 30 seconds. No sale deadline exists before the
+  first accepted bid. The first bid starts the timer, and every later accepted bid replaces the deadline
+  with `acceptedAt + auctionSeconds`. Invalid, duplicate, unaffordable and late bids do not reset it. At
+  expiry the highest accepted bid wins. A bid at or after the authoritative deadline is late.
+- **Drop Out.** Drop Out permanently excludes that player from further bids on the current lot. There is
+  no re-entry. An already accepted bid remains binding after its bidder drops out, disconnects or departs.
+  If a bid exists, the timer continues even when every player has dropped out.
+- **Shared lot passes.** If every eligible player drops out before any bid, the item is tossed, nobody
+  pays or receives it, and the lobby spends one of three shared passes for that round. After three tossed
+  lots, the final active player cannot drop out of an unbid lot and must open at $1 or claim at $0 when
+  broke. Shared passes reset each round; dropping out after a bid never spends one.
+- **Eligibility and departures.** Eligible means not departed and collection not full. A disconnected
+  eligible player remains in the lot until reconnect or permanent departure. If departure leaves all
+  remaining eligible players dropped out on an unbid lot, spend a shared pass when available; otherwise
+  restore the most recent connected drop-out so the lot cannot deadlock. A departed highest bidder can
+  still receive the item because accepted bids are binding.
+- **Serialization.** The server serializes actions under the lobby transaction lock. Concurrent bids or a
+  final Drop Out versus first bid resolve in commit order. Deadline callbacks carry round revision, phase
+  and bid sequence guards, so a timer superseded by a later bid cannot settle the lot.
+- **Queue and completion.** Queue exactly `players × slots + 3` distinct items. Tossed lots consume a queue
+  entry but fill no collection slot. Unneeded replacements are marked unused. The round ends when every
+  nondeparted player has a full collection or no eligible players remain.
+
+## Historical v2.1 rules (superseded where conflicting)
 
 These rules replace the older text below wherever the two conflict.
 

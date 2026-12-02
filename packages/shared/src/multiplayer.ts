@@ -27,7 +27,7 @@ export const payloads = {
   'game:start': empty,
   // Amount 0 is only valid for a player with $0 claiming an unbid lot; the engine enforces that.
   'auction:bid': z.strictObject({ amount: z.number().int().nonnegative() }),
-  'auction:pass': empty,
+  'auction:dropOut': empty,
   'state:sync': empty,
   'session:resume': empty,
   'vote:submit': z.strictObject({ targetPlayerId: z.uuid() }),
@@ -44,7 +44,6 @@ export const envelopeSchema = z.strictObject({
   gameId: z.uuid().optional(),
   roundId: z.uuid().optional(),
   auctionId: z.uuid().optional(),
-  turnId: z.string().max(100).optional(),
   revision: z.number().int().nonnegative().optional(),
   payload: z.unknown(),
 });
@@ -78,6 +77,7 @@ export const snapshotSchema = z.strictObject({
   phase: z.enum([
     'LOBBY',
     'CATEGORY_REVEAL',
+    'LOT_COUNTDOWN',
     'AUCTION_ACTIVE',
     'AUCTION_RESOLVED',
     'SHOWCASE',
@@ -101,8 +101,6 @@ export const snapshotSchema = z.strictObject({
       status,
       seat: z.number().int(),
       balance: z.number().int().nullable(),
-      /** Passes left this round; null outside a round. */
-      passes: z.number().int().nullable(),
       collection: z.array(purchase),
     }),
   ),
@@ -111,14 +109,16 @@ export const snapshotSchema = z.strictObject({
       id: z.uuid(),
       itemName: z.string(),
       highBid: z.number().int(),
-      leaderId: z.uuid().nullable(),
-      activePlayerId: z.uuid(),
-      turnId: z.string(),
+      /** Player holding the highest accepted bid; this is not a turn or leader role. */
+      highestBidderId: z.uuid().nullable(),
+      bidSequence: z.number().int().nonnegative(),
       deadline: z.number().nullable(),
-      /** Players who have passed on this lot. */
-      passedIds: z.array(z.uuid()),
+      /** Players permanently out of this lot. */
+      droppedOutIds: z.array(z.uuid()),
     })
     .nullable(),
+  /** Shared unbid-lot passes left in this round; null outside a round. */
+  lotPassesRemaining: z.number().int().min(0).nullable(),
   history: z.array(purchase),
   voting: z
     .strictObject({

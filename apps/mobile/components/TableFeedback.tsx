@@ -156,8 +156,8 @@ export function FeedbackProvider({
   }, []);
   const toggle = useCallback((pref: Pref) => set((p) => ({ ...p, [pref]: !p[pref] })), []);
 
-  // Table events: a bell for each new lot, a knock when someone else bids, a cue when your turn comes up
-  // and for phase changes. Your own bid, raise and lower sounds play from the bid dock as you tap.
+  // Table events: a cue starts the three-second lot countdown, a bell opens simultaneous bidding,
+  // and a knock marks someone else's accepted bid. Local controls play their own tap sounds.
   const last = room?.history.at(-1);
   const phase = room?.phase;
   const a = room?.auction;
@@ -166,6 +166,8 @@ export function FeedbackProvider({
       ? (room?.players.length ?? 0) + ' at the table'
       : phase === 'CATEGORY_REVEAL'
         ? 'New category'
+        : phase === 'LOT_COUNTDOWN'
+          ? 'Bidding begins in three seconds'
         : phase === 'AUCTION_RESOLVED'
           ? last?.reason === 'tossed'
             ? 'Tossed. Everyone passed'
@@ -175,17 +177,15 @@ export function FeedbackProvider({
           : phase === 'SHOWCASE'
             ? 'Collections complete'
             : phase === 'AUCTION_ACTIVE'
-              ? a?.activePlayerId === me
-                ? 'Your turn'
-                : a?.highBid
-                  ? 'Bid placed'
-                  : 'Bidding open'
+              ? a?.highBid
+                ? 'Bid placed. Timer reset'
+                : 'Bidding open'
               : phase === 'VOTING'
                 ? 'Voting open'
                 : room?.revealedResults
                   ? 'Standings ready'
                   : '';
-  const event = [room?.roundId, phase, a?.turnId, room?.players.length, last?.auctionId].join('/');
+  const event = [room?.roundId, phase, a?.id, a?.bidSequence, room?.players.length, last?.auctionId].join('/');
   const prior = useRef(''),
     priorLobby = useRef(''),
     priorAuction = useRef<{ id: string; high: number } | null>(null);
@@ -198,10 +198,11 @@ export function FeedbackProvider({
     priorAuction.current = a ? { id: a.id, high: a.highBid } : null;
     if (!fresh || !loaded || !foreground || !online || !text) return;
     let sound: Sound | null = phase === 'AUCTION_RESOLVED' && last?.reason === 'tossed' ? 'down' : 'cue';
+    if (phase === 'LOT_COUNTDOWN') sound = 'cue';
     if (phase === 'AUCTION_ACTIVE' && a) {
-      if (!before || before.id !== a.id) sound = 'lot';
-      else if (a.highBid > before.high) sound = a.leaderId === me ? null : 'bid';
-      else sound = a.activePlayerId === me ? 'cue' : null;
+      if (!before || before.id !== a.id || a.bidSequence === 0) sound = 'lot';
+      else if (a.highBid > before.high || a.bidSequence > 0) sound = a.highestBidderId === me ? null : 'bid';
+      else sound = null;
     }
     if (sound) play(sound);
     if (prefs.Haptics && Platform.OS !== 'web') void Haptics.selectionAsync().catch(() => {});

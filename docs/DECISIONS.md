@@ -1,11 +1,32 @@
 # Decision record and unresolved inputs
+
+## Simultaneous bidding owner decisions (2026-12-01)
+
+These decisions supersede the turn-based auction, per-player passes, free post-bid drop-outs and
+off/30/60-second timer rules below.
+
+- Every lot has a server-authoritative 3-second opening countdown with an audio/visual bidding-open cue.
+- After the countdown, every eligible connected player may bid at any time. There is no active seat,
+  leader or challenger role. The server tracks only the highest accepted bid and its bidder for settlement.
+- Lobby timer presets are 10 / 15 / 20 / 30 seconds, defaulting to 15. No timer runs before the first bid.
+  The first accepted bid starts the inactivity timer and every later accepted higher bid resets it to the
+  full configured duration. The highest accepted bid wins when the timer expires.
+- **Drop Out** permanently removes a player from that lot. Accepted bids remain binding, including when
+  their bidder later drops out, disconnects or departs.
+- If every eligible player drops out before any bid, the lot is tossed and the lobby spends one of three
+  shared lot passes. Shared passes reset each round. Once all three are used, the final active player may
+  not drop out of an unbid lot and must bid, including a $0 claim when broke.
+- Dropping out after a bid never spends a shared pass. Even if everyone drops out, the inactivity timer
+  continues and the highest accepted bid wins at expiry.
+- Each round queues `players × slots + 3` distinct items, providing exactly the three possible replacements.
+
 User-confirmed requirements are captured throughout the specs. Proposed implementation defaults are not user-confirmed: exact color tokens/tagline; 3–10 slots/default 5; $50/default 15s/one round/voting on; custom budget 1–1000; minimum bid/raise $1; first lot random anchor; 30/40/30 bands and sparse-band fallback; 10s disconnect turn grace, 120s permanent departure, ballot invalidation on departure, skip voting when <2 eligible; 30min empty lobby expiration, 24h server recovery retention, 20 local recent results; host entitlement sharing; nonconsumable purchases; music off; exact technical libraries beyond React Native/Expo/TypeScript; proposed latency/load target. These defaults resolve ambiguities without blocking implementation and may be revised through playtesting. Mandatory voting remains strict for eligible players; no host skip. No real catalog, reviewed ratings, avatar/audio assets, trademark clearance, purchase prices, domain, server specs, credentials or store IDs supplied. These are release inputs, not invented deliverables. This kit specifies software; no application code, infrastructure changes or executed gameplay tests are claimed.
 
 ## Milestone 7 polish direction (2026-11-30)
 
 The owner requested a smoother card flip, a more decorative category/prompt divider, a longer category reveal, continuous background music, more varied button sounds, themed Host/Join entry pages, and small costumed animal avatars with subtle in-circle gestures. The category reveal is 3.5 seconds. Motion and avatar gestures remain subject to both system and in-app reduced-motion settings. The animal portraits use lightly modeled 2.5D storybook styling, proportionate eyes and varied expressions rather than anime/chibi styling or a uniformly smiling cast.
 
-## v2.1 owner decisions (2026-11-30)
+## Historical v2.1 owner decisions (2026-11-30; superseded where conflicting)
 
 The following are confirmed by the owner:
 - 3 passes per player, reset each round. A pass is spent only to decline a lot nobody has bid on, and with none left a player must open the bidding. (Updated 2026-11-30: dropping out of a lot someone else is winning is free, and so is a timeout on such a lot. This replaces "every pass costs one".)

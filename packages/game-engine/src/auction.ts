@@ -1,4 +1,3 @@
-import { randomInt } from 'node:crypto';
 import { rules } from '@going-once/shared';
 import { z } from 'zod';
 
@@ -6,19 +5,19 @@ import { z } from 'zod';
 const roundSettings = z.strictObject({
   budget: z.number().int().min(1).max(1000),
   slots: z.number().int().min(1).max(10),
-  turnSeconds: z.literal([30, 60]).nullable(),
+  auctionSeconds: z.literal([10, 15, 20, 30]),
 });
 
 const roundInput = z.strictObject({
   roundId: z.string().min(1),
   settings: roundSettings,
   seatIds: z.array(z.string().min(1)).min(2).max(8),
-  // The queue holds one item per slot plus spares that replace tossed lots.
+  // The queue holds one item per slot plus the lobby's three possible tossed lots.
   items: z.array(z.strictObject({
     id: z.string().min(1),
     name: z.string().min(1),
     rating: z.number().int().min(0).max(100),
-  })).max(120),
+  })).max(83),
 }).superRefine(({ seatIds, items, settings }, ctx) => {
   if (new Set(seatIds).size !== seatIds.length) {
     ctx.addIssue({ code: 'custom', message: 'Seat IDs must be distinct' });
@@ -28,9 +27,9 @@ const roundInput = z.strictObject({
   }
 });
 
-/** Items a round must queue: one per slot plus a spare for every pass that could toss a lot. */
+/** One item per collection slot, plus three possible lobby-wide passes. */
 export function queueSize(seats: number, slots: number) {
-  return seats * (slots + rules.passesPerRound);
+  return seats * slots + rules.sharedLotPassesPerRound;
 }
 
 export type RoundInput = z.input<typeof roundInput>;
@@ -38,31 +37,26 @@ type Presence = 'connected' | 'disconnected' | 'departed';
 
 type Lot = {
   highBid: number;
-  leaderId: string | null;
-  // Seats out of this lot: they passed, dropped out, left, or were skipped while disconnected.
-  passed: string[];
-};
-
-type ActiveTurn = Lot & {
-  phase: 'AUCTION_ACTIVE';
-  activeId: string;
-  turnId: string;
-  biddingDeadline: number | null;
-  deadline: number | null;
+  highestBidderId: string | null;
+  /** Players permanently out of this lot. */
+  droppedOut: string[];
+  /** Increments after every accepted bid and guards reset inactivity timers. */
+  bidSequence: number;
 };
 
 type Stage =
-  | ActiveTurn
   | { phase: 'CATEGORY_REVEAL' | 'AUCTION_RESOLVED'; deadline: number }
+  | (Lot & { phase: 'LOT_COUNTDOWN'; deadline: number })
+  | (Lot & { phase: 'AUCTION_ACTIVE'; deadline: number | null })
   | { phase: 'SHOWCASE' | 'ABANDONED'; deadline: null };
 
-// One entry per lot, in queue order, so entry i always describes items[i].
+// One entry per presented lot, in queue order, so entry i always describes items[i].
 export type Award = {
   itemId: string;
-  /** Null when every player passed and the item was tossed. */
+  /** Null when every eligible player dropped out before the first bid. */
   winnerId: string | null;
   price: number;
-  // 'highest-balance' only appears in rounds played before v2.1.
+  // Legacy reasons remain readable in rounds completed before this mechanics revision.
   reason: 'winning-bid' | 'zero-balance' | 'highest-balance' | 'tossed';
 };
 
@@ -71,113 +65,91 @@ export type Round = {
   roundId: string;
   settings: RoundInput['settings'];
   items: RoundInput['items'];
-  // passes is missing from rounds persisted before v2.1; read it with passesOf().
-  seats: { id: string; balance: number; presence: Presence; passes?: number }[];
-  initialAnchor: number;
+  seats: { id: string; balance: number; presence: Presence }[];
   revision: number;
   stage: Stage;
   awards: Award[];
+  /** Missing only on legacy snapshots, which had per-player passes. */
+  sharedLotPassesUsed?: number;
 };
 
 export const auctionTiming = {
   categoryRevealMs: 3500,
+  lotCountdownMs: 3000,
   settlementMs: 1000,
-  disconnectedTurnMs: 10000,
 } as const;
 
-export function startRound(input: RoundInput, now: number, drawSeat: (count: number) => number = randomInt): Round {
+export function startRound(input: RoundInput, now: number): Round {
   const { roundId, settings, seatIds, items } = roundInput.parse(input);
-  const initialAnchor = z.number().int().min(0).max(seatIds.length - 1).parse(drawSeat(seatIds.length));
   return {
-    roundId, settings, items, initialAnchor,
+    roundId,
+    settings,
+    items,
     revision: 0,
-    seats: seatIds.map(id => ({ id, balance: settings.budget, presence: 'connected', passes: rules.passesPerRound })),
+    seats: seatIds.map(id => ({ id, balance: settings.budget, presence: 'connected' })),
     stage: { phase: 'CATEGORY_REVEAL', deadline: now + auctionTiming.categoryRevealMs },
     awards: [],
+    sharedLotPassesUsed: 0,
   };
 }
 
 type Seat = Round['seats'][number];
 
-export function passesOf(seat: Seat): number {
-  return seat.passes ?? rules.passesPerRound;
+export function sharedLotPassesUsed(state: Round): number {
+  return state.sharedLotPassesUsed ?? 0;
 }
 
-function clockwise(state: Round, start: number): Seat[] {
-  return state.seats.slice(start).concat(state.seats.slice(0, start));
-}
-
-function anchor(state: Round): number {
-  return (state.initialAnchor + state.awards.length) % state.seats.length;
+export function sharedLotPassesRemaining(state: Round): number {
+  return Math.max(0, rules.sharedLotPassesPerRound - sharedLotPassesUsed(state));
 }
 
 function hasRoom(state: Round, seat: Seat): boolean {
   return state.awards.filter(award => award.winnerId === seat.id).length < state.settings.slots;
 }
 
-/** Seats that can still receive items. Departed seats stop receiving items. */
+/** Seats that can still receive items. Departed seats stop receiving new items. */
 function inPlay(state: Round, seat: Seat): boolean {
   return seat.presence !== 'departed' && hasRoom(state, seat);
 }
 
-/** The round ends when everyone still playing has a full collection, or the queue runs out. */
+/** The round ends when everyone still playing has a full collection, or the bounded queue runs out. */
 export function roundComplete(state: Round): boolean {
   return state.awards.length >= state.items.length || !state.seats.some(seat => inPlay(state, seat));
 }
 
-// A seat gets a turn if it can raise, or if nobody has bid yet and it has $0 (it may claim the item free).
-function canAct(state: Round, seat: Seat, lot: Lot): boolean {
-  if (!inPlay(state, seat) || seat.id === lot.leaderId || lot.passed.includes(seat.id)) return false;
-  return seat.balance > lot.highBid || (lot.leaderId === null && seat.balance === 0);
+function freshLot(): Lot {
+  return { highBid: 0, highestBidderId: null, droppedOut: [], bidSequence: 0 };
 }
 
-function turnDeadline(seat: Seat, biddingDeadline: number | null, now: number): number | null {
-  if (seat.presence !== 'disconnected') return biddingDeadline;
-  return Math.min(biddingDeadline ?? Infinity, now + auctionTiming.disconnectedTurnMs);
+function beginLotCountdown(state: Round, now: number): void {
+  state.stage = { phase: 'LOT_COUNTDOWN', ...freshLot(), deadline: now + auctionTiming.lotCountdownMs };
 }
 
-function afterSeat(state: Round, id: string): number {
-  return (state.seats.findIndex(seat => seat.id === id) + 1) % state.seats.length;
-}
-
-// Called on a private copy. A committed revision contains both debit and ownership.
-function advanceLot(state: Round, lot: Lot, start: number, now: number): void {
-  for (;;) {
-    const next = clockwise(state, start).find(seat => canAct(state, seat, lot));
-    if (!next) break;
-    // Out of passes with nothing to spend: must take the unbid item for $0, unless someone outbids.
-    if (next.balance === 0 && lot.leaderId === null && passesOf(next) === 0) {
-      lot = { ...lot, leaderId: next.id, highBid: 0 };
-      start = afterSeat(state, next.id);
-      continue;
-    }
-    const seconds = state.settings.turnSeconds;
-    const biddingDeadline = seconds === null ? null : now + seconds * 1000;
-    state.stage = {
-      phase: 'AUCTION_ACTIVE', highBid: lot.highBid, leaderId: lot.leaderId, passed: lot.passed,
-      activeId: next.id, turnId: `${state.roundId}/${state.revision}`,
-      biddingDeadline, deadline: turnDeadline(next, biddingDeadline, now),
-    };
-    return;
-  }
-
+function settleLot(state: Round, lot: Lot, now: number): void {
   const item = state.items[state.awards.length]!;
-  const winner = state.seats.find(seat => seat.id === lot.leaderId);
+  const winner = state.seats.find(seat => seat.id === lot.highestBidderId);
   if (winner) {
     winner.balance -= lot.highBid;
     state.awards.push({
-      itemId: item.id, winnerId: winner.id, price: lot.highBid,
+      itemId: item.id,
+      winnerId: winner.id,
+      price: lot.highBid,
       reason: lot.highBid === 0 ? 'zero-balance' : 'winning-bid',
     });
   } else {
-    // Everyone passed: the item is tossed and nobody receives it.
     state.awards.push({ itemId: item.id, winnerId: null, price: 0, reason: 'tossed' });
   }
   state.stage = { phase: 'AUCTION_RESOLVED', deadline: now + auctionTiming.settlementMs };
 }
 
 type ErrorCode =
-  | 'INVALID_PHASE' | 'NOT_TURN' | 'STALE_ACTION' | 'INVALID_BID' | 'INSUFFICIENT_FUNDS' | 'UNAUTHORIZED' | 'NO_PASSES';
+  | 'INVALID_PHASE'
+  | 'STALE_ACTION'
+  | 'INVALID_BID'
+  | 'INSUFFICIENT_FUNDS'
+  | 'UNAUTHORIZED'
+  | 'DROPPED_OUT'
+  | 'NO_LOT_PASSES';
 export type Transition = { ok: true; state: Round } | { ok: false; error: ErrorCode };
 
 function nextRevision(state: Round): Round {
@@ -186,97 +158,115 @@ function nextRevision(state: Round): Round {
   return next;
 }
 
-/**
- * Takes the seat out of the lot on the private copy. Owner decision (v2.2): declining a lot nobody
- * has bid on costs a pass; dropping out while someone else is winning is free, because that lot
- * still ends with an owner.
- */
-function leaveLot(next: Round, seatId: string, lot: Lot): Lot {
-  if (lot.leaderId === null) {
-    const seat = next.seats.find(s => s.id === seatId)!;
-    seat.passes = passesOf(seat) - 1;
-  }
-  return { ...lot, passed: [...lot.passed, seatId] };
-}
-
 const playerCommand = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('bid'), turnId: z.string(), amount: z.number().int().nonnegative() }),
-  z.strictObject({ kind: z.literal('pass'), turnId: z.string() }),
+  z.strictObject({ kind: z.literal('bid'), amount: z.number().int().nonnegative() }),
+  z.strictObject({ kind: z.literal('dropOut') }),
 ]);
 
-// The server supplies the authenticated actor separately from the command payload.
-export function playTurn(state: Round, actorId: string, input: unknown, now: number): Transition {
+/**
+ * Applies one serialized player action. There is no active seat: every connected, eligible player
+ * who has not dropped out may act. An accepted bid starts or resets the shared inactivity deadline.
+ */
+export function playAuction(state: Round, actorId: string, input: unknown, now: number): Transition {
   const command = playerCommand.safeParse(input);
   if (!command.success) return { ok: false, error: 'INVALID_BID' };
   const seat = state.seats.find(player => player.id === actorId);
-  if (!seat || seat.presence !== 'connected') return { ok: false, error: 'UNAUTHORIZED' };
-  const turn = state.stage;
-  if (turn.phase !== 'AUCTION_ACTIVE') return { ok: false, error: 'INVALID_PHASE' };
-  if (command.data.turnId !== turn.turnId || (turn.deadline !== null && now >= turn.deadline)) {
-    return { ok: false, error: 'STALE_ACTION' };
-  }
-  if (turn.activeId !== actorId) return { ok: false, error: 'NOT_TURN' };
+  if (!seat || seat.presence !== 'connected' || !inPlay(state, seat)) return { ok: false, error: 'UNAUTHORIZED' };
+  const live = state.stage;
+  if (live.phase !== 'AUCTION_ACTIVE') return { ok: false, error: 'INVALID_PHASE' };
+  if (live.deadline !== null && now >= live.deadline) return { ok: false, error: 'STALE_ACTION' };
+  if (live.droppedOut.includes(actorId)) return { ok: false, error: 'DROPPED_OUT' };
 
   const next = nextRevision(state);
-  let lot: Lot;
   if (command.data.kind === 'bid') {
     const amount = command.data.amount;
-    // $0 is a free claim, allowed only for a player with $0 on a lot nobody has bid on.
-    const claim = amount === 0 && seat.balance === 0 && turn.leaderId === null;
-    if (!claim && amount <= turn.highBid) return { ok: false, error: 'INVALID_BID' };
+    const claim = amount === 0 && seat.balance === 0 && live.highestBidderId === null;
+    if (actorId === live.highestBidderId || (!claim && amount <= live.highBid)) {
+      return { ok: false, error: 'INVALID_BID' };
+    }
     if (amount > seat.balance) return { ok: false, error: 'INSUFFICIENT_FUNDS' };
-    lot = { highBid: amount, leaderId: actorId, passed: [...turn.passed] };
-  } else {
-    // Only declining an unbid lot needs a pass; dropping out of a lot someone is winning is free.
-    if (turn.leaderId === null && passesOf(seat) <= 0) return { ok: false, error: 'NO_PASSES' };
-    lot = leaveLot(next, actorId, turn);
+    next.stage = {
+      phase: 'AUCTION_ACTIVE',
+      highBid: amount,
+      highestBidderId: actorId,
+      droppedOut: [...live.droppedOut],
+      bidSequence: live.bidSequence + 1,
+      deadline: now + next.settings.auctionSeconds * 1000,
+    };
+    return { ok: true, state: next };
   }
 
-  advanceLot(next, lot, afterSeat(state, actorId), now);
+  const droppedOut = [...live.droppedOut, actorId];
+  const allOut = next.seats.filter(seatInRound => inPlay(next, seatInRound)).every(s => droppedOut.includes(s.id));
+  if (live.highestBidderId === null && allOut) {
+    if (sharedLotPassesRemaining(next) === 0) return { ok: false, error: 'NO_LOT_PASSES' };
+    next.sharedLotPassesUsed = sharedLotPassesUsed(next) + 1;
+    settleLot(next, { ...live, droppedOut }, now);
+  } else {
+    next.stage = { ...live, droppedOut };
+  }
   return { ok: true, state: next };
 }
 
-export type TimerKey = { roundId: string; revision: number; turnId: string | null };
+export type TimerKey = {
+  roundId: string;
+  revision: number;
+  phase: Stage['phase'];
+  bidSequence: number | null;
+};
 
 export function timerKey(state: Round): TimerKey {
-  return { roundId: state.roundId, revision: state.revision,
-    turnId: state.stage.phase === 'AUCTION_ACTIVE' ? state.stage.turnId : null };
+  return {
+    roundId: state.roundId,
+    revision: state.revision,
+    phase: state.stage.phase,
+    bidSequence:
+      state.stage.phase === 'LOT_COUNTDOWN' || state.stage.phase === 'AUCTION_ACTIVE'
+        ? state.stage.bidSequence
+        : null,
+  };
 }
 
-// When a turn runs out while someone is winning, the player drops out for free. On an unbid lot a
-// pass is spent if one is left; otherwise a connected player makes the minimum bid (claims for $0
-// when broke), and a disconnected one is skipped without spending money.
-function expireTurn(next: Round, stage: ActiveTurn, now: number): void {
-  const seat = next.seats.find(s => s.id === stage.activeId)!;
-  let lot: Lot;
-  if (stage.leaderId !== null || passesOf(seat) > 0) lot = leaveLot(next, seat.id, stage);
-  else if (seat.presence === 'disconnected') lot = { ...stage, passed: [...stage.passed, seat.id] };
-  else lot = { ...stage, highBid: seat.balance === 0 ? 0 : stage.highBid + 1, leaderId: seat.id };
-  advanceLot(next, lot, afterSeat(next, seat.id), now);
-}
-
-// A due event advances one persisted phase. A scheduler can safely retry a stale key.
+// A due event advances one persisted phase. Scheduler retries with an obsolete key are harmless.
 export function expireDeadline(state: Round, key: TimerKey, now: number): Transition {
   const expected = timerKey(state);
   const stage = state.stage;
-  if (key.roundId !== expected.roundId || key.revision !== expected.revision || key.turnId !== expected.turnId ||
-      stage.deadline === null || now < stage.deadline) {
+  if (
+    key.roundId !== expected.roundId ||
+    key.revision !== expected.revision ||
+    key.phase !== expected.phase ||
+    key.bidSequence !== expected.bidSequence ||
+    stage.deadline === null ||
+    now < stage.deadline
+  ) {
     return { ok: false, error: 'STALE_ACTION' };
   }
 
   const next = nextRevision(state);
-  if (stage.phase === 'AUCTION_ACTIVE') {
-    expireTurn(next, stage, now);
-  } else if (roundComplete(state)) {
-    next.stage = { phase: 'SHOWCASE', deadline: null };
-  } else {
-    advanceLot(next, { highBid: 0, leaderId: null, passed: [] }, anchor(state), now);
+  switch (stage.phase) {
+    case 'CATEGORY_REVEAL':
+      beginLotCountdown(next, now);
+      break;
+    case 'LOT_COUNTDOWN':
+      next.stage = { ...stage, phase: 'AUCTION_ACTIVE', deadline: null };
+      break;
+    case 'AUCTION_ACTIVE':
+      // AUCTION_ACTIVE only has a deadline after at least one accepted bid.
+      settleLot(next, stage, now);
+      break;
+    case 'AUCTION_RESOLVED':
+      if (roundComplete(state)) next.stage = { phase: 'SHOWCASE', deadline: null };
+      else beginLotCountdown(next, now);
+      break;
   }
   return { ok: true, state: next };
 }
 
-// The session service confirms permanent departure and filters obsolete socket
-// events. This reducer handles their consequences for the auction.
+/**
+ * Updates presence without creating player turns or artificial timeout bids. Accepted bids remain
+ * binding. If a departure leaves every remaining player dropped out on an unbid lot, use a shared
+ * pass when available; otherwise restore the most recent connected player so the lot cannot deadlock.
+ */
 export function changePresence(state: Round, seatId: string, presence: Presence, now: number): Transition {
   const index = state.seats.findIndex(seat => seat.id === seatId);
   const seat = state.seats[index];
@@ -288,16 +278,26 @@ export function changePresence(state: Round, seatId: string, presence: Presence,
 
   const next = nextRevision(state);
   next.seats[index]!.presence = presence;
-  const turn = next.stage;
   if (next.seats.every(player => player.presence === 'departed')) {
     next.stage = { phase: 'ABANDONED', deadline: null };
-  } else if (turn.phase === 'AUCTION_ACTIVE') {
-    if (presence === 'departed' && turn.activeId === seatId) {
-      // A departed seat leaves the lot without spending a pass; it can no longer receive items.
-      advanceLot(next, { ...turn, passed: [...turn.passed, seatId] }, afterSeat(next, seatId), now);
-    } else if (turn.activeId === seatId && (turn.deadline === null || now < turn.deadline)) {
-      // Reconnecting before grace expires restores the original bidding deadline.
-      turn.deadline = turnDeadline(next.seats[index]!, turn.biddingDeadline, now);
+    return { ok: true, state: next };
+  }
+
+  const live = next.stage;
+  if (live.phase === 'AUCTION_ACTIVE' && live.highestBidderId === null) {
+    const eligible = next.seats.filter(player => inPlay(next, player));
+    if (eligible.length === 0) {
+      next.stage = { phase: 'AUCTION_RESOLVED', deadline: now + auctionTiming.settlementMs };
+    } else if (eligible.every(player => live.droppedOut.includes(player.id))) {
+      if (sharedLotPassesRemaining(next) > 0) {
+        next.sharedLotPassesUsed = sharedLotPassesUsed(next) + 1;
+        settleLot(next, live, now);
+      } else {
+        const restored = [...live.droppedOut]
+          .reverse()
+          .find(id => eligible.some(player => player.id === id && player.presence === 'connected'));
+        if (restored) live.droppedOut = live.droppedOut.filter(id => id !== restored);
+      }
     }
   }
   return { ok: true, state: next };

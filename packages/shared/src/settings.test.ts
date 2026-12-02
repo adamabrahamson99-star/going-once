@@ -12,11 +12,12 @@ import {
 
 test('the defaults and every preset validate', () => {
   const defaults = createDefaultLobbySettings();
-  assert.equal(defaults.turnSeconds, null);
+  assert.equal(defaults.auctionSeconds, 15);
   assert.deepEqual(lobbySettingsSchema.parse(defaults), defaults);
   for (const budget of budgetPresets) assert.ok(lobbySettingsSchema.safeParse({ ...defaults, budget }).success);
   for (const slots of slotPresets) assert.ok(lobbySettingsSchema.safeParse({ ...defaults, slots }).success);
-  for (const turnSeconds of timerPresets) assert.ok(lobbySettingsSchema.safeParse({ ...defaults, turnSeconds }).success);
+  for (const auctionSeconds of timerPresets)
+    assert.ok(lobbySettingsSchema.safeParse({ ...defaults, auctionSeconds }).success);
   for (const rounds of roundPresets) assert.ok(lobbySettingsSchema.safeParse({ ...defaults, rounds }).success);
 });
 
@@ -28,6 +29,8 @@ test('values outside the presets, duplicate or empty packs and unknown fields ar
     { budget: 1.5 },
     { slots: 2 },
     { slots: 6 },
+    { auctionSeconds: 5 },
+    { auctionSeconds: 60 },
     { turnSeconds: 15 },
     { rounds: 0 },
     { rounds: 6 },
@@ -46,7 +49,10 @@ test('preset buttons cycle in order and wrap around', () => {
     [20, 30, 40, 50, 10],
   );
   assert.equal(nextPreset(slotPresets, 5), 3);
-  assert.deepEqual([nextPreset(timerPresets, null), nextPreset(timerPresets, 30), nextPreset(timerPresets, 60)], [30, 60, null]);
+  assert.deepEqual(
+    [10, 15, 20, 30].map((seconds) => nextPreset(timerPresets, seconds as (typeof timerPresets)[number])),
+    [15, 20, 30, 10],
+  );
   assert.equal(nextPreset(roundPresets, 5), 1);
 });
 

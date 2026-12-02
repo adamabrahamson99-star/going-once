@@ -46,11 +46,11 @@ CSV imports update items in existing categories. Use the header `pack_slug,categ
 
 Run `npm run db:migrate` against the local database to install the scored catalog. New games use the three theme packs immediately. The synthetic generator in tests/fixtures/catalog.mjs is available for isolated test databases.
 
-For a device playtest, open the same Expo preview on both phones. Host on the first phone and join with its four-character code on the second. Select three slots per player. Bid or pass in turn, visit Sets and History, and check that both players see the same purchases and final showcase. With voting enabled, the host opens voting and each guest confirms a vote for another collection. Once all eligible guests vote, reveal the standings. In a multi-round game the host starts the next round. After the final reveal, return to the lobby for a rematch.
+For a device playtest, open the same Expo preview on both phones. Host on the first phone and join with its four-character code on the second. Select three slots and a 10/15/20/30-second inactivity timer. Confirm each lot shows a synchronized 3-second opening, both players can bid at once, and every accepted higher bid resets the countdown. Check that Drop Out is permanent for that lot and that an all-out unbid lot consumes one of the lobby's three shared passes. Visit Collections and History and confirm both players see the same purchases and final showcase. With three or more players, open voting and complete the standings flow. In a multi-round game the host starts the next round. After the final reveal, return to the lobby for a rematch.
 
 ### Multiplayer acceptance tests
 
-Every socket command takes an action UUID and a payload. A successful create or join acknowledgement includes the lobby and player IDs. Subsequent commands address the lobby by ID. Bids and passes also carry the current game, round, auction, and turn IDs from the snapshot. Retries reuse the original action UUID. See [the multiplayer contract](docs/MULTIPLAYER.md).
+Every socket command takes an action UUID and a payload. A successful create or join acknowledgement includes the lobby and player IDs. Subsequent commands address the lobby by ID. Bids and Drop Out actions also carry the current game, round and auction IDs from the snapshot. Retries reuse the original action UUID. See [the multiplayer contract](docs/MULTIPLAYER.md).
 
 To run the multiplayer acceptance suite, start local PostgreSQL. In PowerShell at the workspace root, set the test connection and run the suite. The connection needs permission to create a database. Each run creates, migrates, and removes its own uniquely named database with synthetic catalog records.
 

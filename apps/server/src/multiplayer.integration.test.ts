@@ -168,7 +168,7 @@ test('multiplayer acceptance on a disposable PostgreSQL database', { timeout: 90
       const listed = body.packs.find((p: {slug:string}) => p.slug === pack.slug);
       assert.deepEqual([...listed.categories].sort(), pack.categories.map(c=>c.name).sort());
     }
-    const started = await game(null);
+    const started = await game();
     const state = await synced(started.host, started.lobbyId);
     const round = await db.round.findUniqueOrThrow({where:{id:state.roundId!}});
     const category = await db.category.findUniqueOrThrow({ where: { id: round.categoryId } });
@@ -318,26 +318,31 @@ test('multiplayer acceptance on a disposable PostgreSQL database', { timeout: 90
       contentVersion: 'TEST-ONLY',
     })),
   });
-  async function game(timer: 30 | null) {
+  async function game(auctionSeconds: 10 | 15 | 20 | 30 = 15) {
     const host = await connect();
     const peer = await connect();
     const state = await create(host);
     const lobbyId = state.lobby.id;
     const peerId = await join(peer, state);
-    const settings = { ...createDefaultLobbySettings(), slots: 3 as const, budget: 10 as const, turnSeconds: timer };
+    const settings = { ...createDefaultLobbySettings(), slots: 3 as const, budget: 10 as const, auctionSeconds };
     assert.ok((await host.send('lobby:updateSettings', settings, { lobbyId })).ok);
     const start = await host.send('game:start', {}, { lobbyId });
     assert.ok(start.ok, start.errorCode);
     return { host, peer, lobbyId, peerId, hostId: state.lobby.hostId!, settings };
   }
-  // A legal move under the v2.1 rules: open at $1, pass while passes last, then raise or claim for $0.
-  function autoMove(state: PublicSnapshot): [Command, Record<string, number>] {
+  // Pick any player who can make the next simultaneous bid. Tests settle immediately after it.
+  function autoBid(state: PublicSnapshot): [string, number] {
     const a = state.auction!;
-    const me = state.players.find((p) => p.id === a.activePlayerId)!;
-    if (a.leaderId === null && (me.balance ?? 0) >= 1) return ['auction:bid', { amount: 1 }];
-    if ((me.passes ?? 0) > 0) return ['auction:pass', {}];
-    if ((me.balance ?? 0) > a.highBid) return ['auction:bid', { amount: a.highBid + 1 }];
-    return ['auction:bid', { amount: 0 }];
+    const bidder = state.players.find(
+      (player) =>
+        player.status === 'connected' &&
+        player.collection.length < state.settings.slots &&
+        !a.droppedOutIds.includes(player.id) &&
+        player.id !== a.highestBidderId &&
+        ((player.balance ?? 0) > a.highBid || (a.highestBidderId === null && player.balance === 0)),
+    );
+    assert.ok(bidder, 'expected a player able to bid');
+    return [bidder.id, bidder.balance === 0 ? 0 : a.highBid + 1];
   }
   function auctionScope(state: PublicSnapshot) {
     return {
@@ -345,7 +350,6 @@ test('multiplayer acceptance on a disposable PostgreSQL database', { timeout: 90
       gameId: state.gameId!,
       roundId: state.roundId!,
       auctionId: state.auction!.id,
-      turnId: state.auction!.turnId,
     };
   }
 
@@ -390,7 +394,7 @@ test('multiplayer acceptance on a disposable PostgreSQL database', { timeout: 90
     assert.deepEqual(sports, { slug: 'sports', name: pack.name, paid: false, categories: [category.name] });
   });
   await t.test('C03 transactional import, dry run and frozen queues through a two-client round', async () => {
-    const g = await game(null);
+    const g = await game();
     const state = await synced(g.host, g.lobbyId);
     const where = { id: state.roundId! };
     const before = await db.round.findUniqueOrThrow({ where });
@@ -429,33 +433,33 @@ test('multiplayer acceptance on a disposable PostgreSQL database', { timeout: 90
     assert.deepEqual((await db.round.findUniqueOrThrow({ where })).privateQueue, before.privateQueue);
     assert.equal(await db.item.count({ where: { categoryId: category.id } }), 24);
     await advance(auctionTiming.categoryRevealMs);
+    await advance(auctionTiming.lotCountdownMs);
     let current = await synced(g.host, g.lobbyId);
     const tossedId = current.auction!.id;
-    while (current.auction) {
-      const player = current.auction.activePlayerId === g.hostId ? g.host : g.peer;
-      assert.ok((await player.send('auction:pass', {}, auctionScope(current))).ok);
-      current = await synced(g.host, g.lobbyId);
-    }
+    assert.ok((await g.host.send('auction:dropOut', {}, auctionScope(current))).ok);
+    current = await synced(g.host, g.lobbyId);
+    assert.ok((await g.peer.send('auction:dropOut', {}, auctionScope(current))).ok);
+    current = await synced(g.host, g.lobbyId);
     assert.deepEqual(
       current.history.map((h) => [h.winnerId, h.reason]),
       [[null, 'tossed']],
-      'when every player passes the item is tossed',
+      'when every player drops out before a bid the item is tossed',
     );
-    assert.deepEqual(
-      current.players.map((p) => p.passes),
-      [2, 2],
-    );
+    assert.equal(current.lotPassesRemaining, 2);
     assert.equal((await db.auction.findUniqueOrThrow({ where: { id: tossedId } })).status, 'TOSSED');
     assert.equal(await db.collectionEntry.count({ where: { auctionId: tossedId } }), 0);
     await advance(1000);
     current = await synced(g.host, g.lobbyId);
     while (current.phase !== 'SHOWCASE') {
-      if (current.auction) {
-        const player = current.auction.activePlayerId === g.hostId ? g.host : g.peer;
-        const [event, payload] = autoMove(current);
-        const ack = await player.send(event, payload, auctionScope(current));
+      if (current.phase === 'LOT_COUNTDOWN') await advance(auctionTiming.lotCountdownMs);
+      else if (current.phase === 'AUCTION_ACTIVE' && current.auction?.highestBidderId === null) {
+        const [playerId, amount] = autoBid(current);
+        const player = playerId === g.hostId ? g.host : g.peer;
+        const ack = await player.send('auction:bid', { amount }, auctionScope(current));
         assert.ok(ack.ok, ack.errorCode);
-      } else await advance(1000);
+      } else if (current.phase === 'AUCTION_ACTIVE') {
+        await advance(current.auction!.deadline! - clock);
+      } else await advance(auctionTiming.settlementMs);
       current = await synced(g.host, g.lobbyId);
     }
     assert.ok((await db.auction.count({ where: { roundId: current.roundId!, status: 'UNUSED' } })) > 0);
@@ -470,9 +474,9 @@ test('multiplayer acceptance on a disposable PostgreSQL database', { timeout: 90
   });
 
   await t.test(
-    'M04 / M06 timer-off grace, authenticated resume, duplicate and reordered commands',
+    'M04 / M06 resettable inactivity timer, authenticated resume and duplicate commands',
     async () => {
-      const g = await game(null);
+      const g = await game(10);
       const { lobbyId, host, peer } = g;
       const outsider = await connect();
       assert.equal(
@@ -481,36 +485,40 @@ test('multiplayer acceptance on a disposable PostgreSQL database', { timeout: 90
         'INVALID_PHASE',
       );
       await advance(auctionTiming.categoryRevealMs);
-      const state = await synced(host, lobbyId);
+      await advance(auctionTiming.lotCountdownMs);
+      let state = await synced(host, lobbyId);
       assert.equal(state.auction?.deadline, null);
-      const active = state.auction!.activePlayerId === g.hostId ? host : peer;
-      const other = active === host ? peer : host;
-      active.socket.disconnect();
-      await until(() => other.states.get(lobbyId)?.auction?.deadline === clock + 10000);
+      assert.ok((await host.send('auction:bid', { amount: 2 }, auctionScope(state))).ok);
+      state = await synced(peer, lobbyId);
+      const firstDeadline = state.auction!.deadline!;
+      assert.equal(firstDeadline, clock + 10000);
       await advance(9999);
-      assert.equal((await synced(other, lobbyId)).auction?.turnId, state.auction!.turnId);
-      await advance(1);
-      const next = await synced(other, lobbyId);
-      assert.notEqual(next.auction?.turnId, state.auction!.turnId);
-      const resumed = await connect(active.token);
-      assert.deepEqual(resumed.states.get(lobbyId)?.auction, next.auction);
-      assert.equal(
-        (await resumed.send('auction:bid', { amount: 1 }, auctionScope(state))).errorCode,
-        'STALE_ACTION',
-      );
-      const env = { ...auctionScope(next), actionId: randomUUID() };
+      assert.ok((await peer.send('auction:bid', { amount: 3 }, auctionScope(state))).ok);
+      const reset = await synced(host, lobbyId);
+      assert.equal(reset.auction?.deadline, clock + 10000);
+      assert.equal(reset.auction?.bidSequence, 2);
+
+      peer.socket.disconnect();
+      await until(() => host.states.get(lobbyId)?.players.find((p) => p.id === g.peerId)?.status === 'disconnected');
+      const resumed = await connect(peer.token);
+      assert.equal(resumed.states.get(lobbyId)?.auction?.deadline, reset.auction?.deadline);
+      const env = { ...auctionScope(reset), actionId: randomUUID() };
       const receipts = await Promise.all([
-        other.send('auction:bid', { amount: 2 }, env),
-        other.send('auction:bid', { amount: 2 }, env),
+        host.send('auction:bid', { amount: 4 }, env),
+        host.send('auction:bid', { amount: 4 }, env),
       ]);
       assert.ok(receipts[0]!.ok);
       assert.deepEqual(receipts[0], receipts[1]);
       assert.equal(await db.bid.count({ where: { actionId: env.actionId } }), 1);
-      assert.equal(await db.collectionEntry.count({ where: { auctionId: env.auctionId } }), 1);
-      const settled = await synced(other, lobbyId);
+      const latest = await synced(host, lobbyId);
+      assert.equal(latest.auction?.deadline, clock + 10000);
+      await advance(10000);
+      const settled = await synced(host, lobbyId);
       assert.equal(settled.history.length, 1);
-      assert.equal(settled.players.find((p) => p.id === next.auction!.activePlayerId)?.balance, 8);
-      assert.equal((await other.send('lobby:leave', {}, { lobbyId, revision: 0 })).errorCode, 'STALE_ACTION');
+      assert.equal(settled.history[0]?.winnerId, g.hostId);
+      assert.equal(settled.players.find((p) => p.id === g.hostId)?.balance, 6);
+      assert.equal(await db.collectionEntry.count({ where: { auctionId: env.auctionId } }), 1);
+      assert.equal((await host.send('lobby:leave', {}, { lobbyId, revision: 0 })).errorCode, 'STALE_ACTION');
     },
   );
 
@@ -519,22 +527,23 @@ test('multiplayer acceptance on a disposable PostgreSQL database', { timeout: 90
     async () => {
       const g = await game(30);
       await advance(auctionTiming.categoryRevealMs);
+      await advance(auctionTiming.lotCountdownMs);
       const state = await synced(g.host, g.lobbyId);
-      const leader = state.auction!.activePlayerId === g.hostId ? g.host : g.peer;
+      const bidder = g.host;
       const scope = { ...auctionScope(state), actionId: randomUUID() };
-      const bid = await leader.send('auction:bid', { amount: 2 }, scope);
+      const bid = await bidder.send('auction:bid', { amount: 2 }, scope);
       assert.ok(bid.ok);
-      const before = await synced(leader, g.lobbyId);
+      const before = await synced(bidder, g.lobbyId);
       assert.equal(before.auction?.deadline, clock + 30000);
       await runtime!.close();
       runtime = undefined;
       clock += 30500;
       await launch();
-      const recovered = await connect(leader.token);
+      const recovered = await connect(bidder.token);
       const current = recovered.states.get(g.lobbyId)!;
       assert.equal(current.history.length, 1);
       assert.equal(current.history[0]?.price, 2);
-      assert.equal(current.players.find((p) => p.id === state.auction!.activePlayerId)?.balance, 8);
+      assert.equal(current.players.find((p) => p.id === g.hostId)?.balance, 8);
       assert.deepEqual(await recovered.send('auction:bid', { amount: 2 }, scope), bid);
       await Promise.all([runtime!.runDue(), runtime!.runDue()]);
       assert.equal(await db.collectionEntry.count({ where: { auctionId: scope.auctionId } }), 1);
@@ -547,13 +556,13 @@ test('multiplayer acceptance on a disposable PostgreSQL database', { timeout: 90
     },
   );
 
-  await t.test('an overdue challenge settles before later permanent departures', async () => {
-    const g = await game(null);
+  await t.test('an overdue inactivity deadline settles before later permanent departures', async () => {
+    const g = await game(10);
     await advance(auctionTiming.categoryRevealMs);
+    await advance(auctionTiming.lotCountdownMs);
     const state = await synced(g.host, g.lobbyId);
-    const leader = state.auction!.activePlayerId === g.hostId ? g.host : g.peer;
     const scope = auctionScope(state);
-    assert.ok((await leader.send('auction:bid', { amount: 2 }, scope)).ok);
+    assert.ok((await g.host.send('auction:bid', { amount: 2 }, scope)).ok);
     g.host.socket.disconnect();
     g.peer.socket.disconnect();
     await until(
@@ -601,7 +610,7 @@ test('multiplayer acceptance on a disposable PostgreSQL database', { timeout: 90
         ...lobby.settings,
         rounds: 3,
         slots: 3,
-        turnSeconds: null,
+        auctionSeconds: 10,
         enabledPackSlugs: ['scores'],
       };
       async function ok(client: Guest, event: Command, payload: unknown = {}, scope: Partial<Envelope> = {}) {
@@ -609,16 +618,19 @@ test('multiplayer acceptance on a disposable PostgreSQL database', { timeout: 90
         assert.ok(ack.ok, ack.errorCode);
       }
       async function finishAuction() {
-        // Start each round in a fresh rate-limit minute: v2.1 rounds take more actions per player.
+        // Start each round in a fresh rate-limit minute.
         await advance(62000);
         let current = await synced(host, lobbyId);
         while (current.phase !== 'SHOWCASE') {
-          if (current.auction) {
-            const [event, payload] = autoMove(current);
-            await ok(clients.get(current.auction.activePlayerId!)!, event, payload, auctionScope(current));
-          } else {
+          if (current.phase === 'CATEGORY_REVEAL') await advance(auctionTiming.categoryRevealMs);
+          else if (current.phase === 'LOT_COUNTDOWN') await advance(auctionTiming.lotCountdownMs);
+          else if (current.phase === 'AUCTION_ACTIVE' && current.auction?.highestBidderId === null) {
+            const [playerId, amount] = autoBid(current);
+            await ok(clients.get(playerId)!, 'auction:bid', { amount }, auctionScope(current));
+          } else if (current.phase === 'AUCTION_ACTIVE') await advance(current.auction!.deadline! - clock);
+          else {
             assert.equal(current.phase, 'AUCTION_RESOLVED');
-            await advance(1000);
+            await advance(auctionTiming.settlementMs);
           }
           current = await synced(host, lobbyId);
         }
@@ -810,7 +822,7 @@ test('multiplayer acceptance on a disposable PostgreSQL database', { timeout: 90
           (
             await host.send(
               'lobby:updateSettings',
-              { ...room.settings, slots: 3, turnSeconds: null, enabledPackSlugs: ['load'] },
+              { ...room.settings, slots: 3, auctionSeconds: 10, enabledPackSlugs: ['load'] },
               { lobbyId },
             )
           ).ok,
@@ -819,7 +831,8 @@ test('multiplayer acceptance on a disposable PostgreSQL database', { timeout: 90
       }
       for (const { host, lobbyId } of tables) assert.ok((await host.send('game:start', {}, { lobbyId })).ok);
       await advance(auctionTiming.categoryRevealMs);
-      await until(() => tables.every(({ host, lobbyId }) => !!host.states.get(lobbyId)?.auction));
+      await advance(auctionTiming.lotCountdownMs);
+      await until(() => tables.every(({ host, lobbyId }) => host.states.get(lobbyId)?.phase === 'AUCTION_ACTIVE'));
       const actionIds: string[] = [];
       const delays = await Promise.all(
         tables.map(async ({ host, lobbyId, clients }) => {
@@ -828,7 +841,7 @@ test('multiplayer acceptance on a disposable PostgreSQL database', { timeout: 90
           actionIds.push(actionId);
           const start = performance.now();
           const ack = await clients
-            .get(state.auction!.activePlayerId)!
+            .get(state.lobby.hostId!)!
             .send('auction:bid', { amount: 1 }, { ...auctionScope(state), actionId });
           assert.ok(ack.ok, ack.errorCode);
           return performance.now() - start;
@@ -858,7 +871,7 @@ test('multiplayer acceptance on a disposable PostgreSQL database', { timeout: 90
   });
 
   await t.test('120-second forfeiture, abandonment and configurable room retention', async () => {
-    const g = await game(null);
+    const g = await game();
     g.peer.socket.disconnect();
     await until(
       () => g.host.states.get(g.lobbyId)?.players.find((p) => p.id === g.peerId)?.status === 'disconnected',
@@ -919,22 +932,22 @@ test('multiplayer acceptance on a disposable PostgreSQL database', { timeout: 90
       }
       try {
         await boot();
-        const g = await game(30);
-        await until(() => !!g.host.states.get(g.lobbyId)?.auction);
+        const g = await game(10);
+        await until(() => g.host.states.get(g.lobbyId)?.phase === 'AUCTION_ACTIVE');
         const state = await synced(g.host, g.lobbyId);
-        const leader = state.auction!.activePlayerId === g.hostId ? g.host : g.peer;
+        const bidder = g.host;
         const scope = { ...auctionScope(state), actionId: randomUUID() };
-        const receipt = await leader.send('auction:bid', { amount: 2 }, scope);
+        const receipt = await bidder.send('auction:bid', { amount: 2 }, scope);
         assert.ok(receipt.ok);
-        const deadline = (await synced(leader, g.lobbyId)).auction!.deadline!;
+        const deadline = (await synced(bidder, g.lobbyId)).auction!.deadline!;
         await terminate();
         await wait(Math.max(0, deadline - Date.now()) + 25);
         await boot();
-        const resumed = await connect(leader.token);
+        const resumed = await connect(bidder.token);
         const snapshot = resumed.states.get(g.lobbyId)!;
         assert.equal(snapshot.history.length, 1);
         assert.equal(snapshot.history[0]?.price, 2);
-        assert.equal(snapshot.players.find((p) => p.id === state.auction!.activePlayerId)?.balance, 8);
+        assert.equal(snapshot.players.find((p) => p.id === g.hostId)?.balance, 8);
         assert.deepEqual(await resumed.send('auction:bid', { amount: 2 }, scope), receipt);
         assert.equal(await db.collectionEntry.count({ where: { auctionId: scope.auctionId } }), 1);
       } finally {
@@ -962,6 +975,7 @@ test('M06 mobile transport ignores old snapshots and requests sync after a revis
     categoryName: null,
     players: [],
     auction: null,
+    lotPassesRemaining: null,
     history: [],
     voting: null,
     revealedResults: null,

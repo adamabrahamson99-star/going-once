@@ -40,7 +40,7 @@ export function draw(items: RoundInput['items'], count: number, random: (max: nu
 export async function beginGame(tx: Tx, room: Room, now: number) {
   const players = room.members.filter((m) => m.status === 'connected');
   if (players.length < 2) reject('NOT_ENOUGH_PLAYERS');
-  // One item per slot plus spares that replace tossed lots.
+  // One item per slot plus the lobby's three shared unbid-lot passes.
   const count = queueSize(players.length, room.settings.slots);
   const host = players.find((member) => member.id === room.host);
   if (!host) reject('NOT_HOST');
@@ -144,7 +144,7 @@ async function activateRound(
       settings: {
         budget: room.settings.budget,
         slots: room.settings.slots,
-        turnSeconds: room.settings.turnSeconds,
+        auctionSeconds: room.settings.auctionSeconds,
       },
     },
     now,
@@ -223,8 +223,10 @@ export async function saveGame(tx: Tx, previous: Game | null, game: Game, now: n
     });
   }
   if (
-    phase === 'AUCTION_ACTIVE' &&
-    (previous?.round.stage.phase !== phase || previous.round.awards.length !== round.awards.length)
+    (phase === 'LOT_COUNTDOWN' || phase === 'AUCTION_ACTIVE') &&
+    (previous?.round.stage.phase === 'CATEGORY_REVEAL' ||
+      previous?.round.stage.phase === 'AUCTION_RESOLVED' ||
+      previous?.round.awards.length !== round.awards.length)
   ) {
     await tx.auction.update({ where: { id: auctionIds[round.awards.length]! }, data: { status: 'ACTIVE' } });
   }

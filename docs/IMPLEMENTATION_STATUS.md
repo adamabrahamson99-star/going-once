@@ -1,5 +1,42 @@
 # Implementation status
 
+## Simultaneous bidding and shared lot passes (2026-12-01)
+
+The owner replaced turn-based auctions with simultaneous bidding. Every lot now has a persisted 3-second
+opening countdown. Bidding then remains open without a sale deadline until the first accepted bid. The
+first bid starts the lobby's 10/15/20/30-second inactivity timer, and each later accepted higher bid resets
+the full duration. Deadline callbacks use phase, revision and bid-sequence guards, so an obsolete timer
+cannot settle after a newer bid. Settlement still commits ownership, debit and history exactly once.
+
+**Drop Out** permanently removes a player from further bids on that lot; accepted bids remain binding.
+If every eligible player drops out before a bid, the item is tossed and the lobby spends one of three
+shared round passes. After all three passes, the final active player must bid or claim for $0. The bounded
+queue is now `players × slots + 3`. Per-player passes, active seats, turn IDs and leader/challenger roles
+were removed from the engine, public contract and app.
+
+The Marquee auction screen displays 3–2–1 with the existing original cue and lot bell, exposes the bid dock
+to every eligible player simultaneously, labels paddles **High bid** or **Out**, shows shared passes, and
+explains that the timer resets after every accepted bid. Reduced motion preserves countdown text and server
+timing while suppressing scaling and movement. How to Play and the lobby timer controls describe the new rules.
+
+Migration `20261201000000_simultaneous_bidding` renames persisted settings to `auctionSeconds`, maps Off to
+15 seconds and 60 to 30, adds shared-pass state to saved rounds and converts a legacy active turn without
+discarding accepted bids. It applied successfully to the local PostgreSQL database and to the disposable
+integration database. No remote database or Hetzner service was changed.
+
+| Verification | Result |
+| --- | --- |
+| `npm test` | 22 passed, including opening timing, timer resets, stale callbacks, shared passes, Drop Out, $0 claims, departures and complete-round invariants. |
+| `npm run test:multiplayer` | 18 passed against a disposable PostgreSQL database, including real Socket.IO reset timing, idempotency, restart recovery, privacy, voting and rematch. |
+| `RUN_ROOM_LOAD=1 npm run test:multiplayer` | 19 passed. All 50 simultaneous eight-seat opening bids committed; loopback p95 acknowledgement latency was 120.3 ms. |
+| `npm run lint` and `npm run typecheck` | Passed across all workspaces. |
+| `npm run export --workspace @going-once/mobile` | Android, iOS and web exports succeeded. |
+| `npm run db:migrate` | Applied the simultaneous-bidding migration to the local development database. |
+
+A real-phone playtest remains open for the perceived 3–2–1 timing, simultaneous taps on separate networks,
+sound mix, haptics, keyboard layout and reduced-motion experience. The existing browser fixtures describe
+the superseded turn UI and were not claimed as current mechanics verification.
+
 ## Milestone 7 polish refinement (2026-11-30)
 
 - **Motion and reveal.** The lot/collection card now keeps both faces mounted and makes one eased 520 ms turn, removing the old two-stage 90-degree swap. Category names and the large reveal title pulse gently, and the authoritative reveal window increased from 2.0 to 3.5 seconds. Reduced motion still makes every transition immediate.

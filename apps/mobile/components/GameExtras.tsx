@@ -138,10 +138,10 @@ export function GameExtras({
       {home && current === 'How to play' && (
         <Card>
           <Text style={s.text}>
-            Fill your collection by bidding in turn. Once someone has bid, you can drop out for free. You
-            get 3 passes each round for skipping an item nobody has bid on yet. Once your passes are gone
-            you must open the bidding. Only the winning bidder pays. If everyone passes, the item is tossed
-            and a new one comes up.
+            Each lot opens with a 3-second countdown, then everyone may bid at once. The first bid starts
+            the lobby timer, and every accepted higher bid resets it. Drop Out removes you from that lot
+            permanently. If everyone drops out before any bid, the item is tossed and the lobby spends one
+            of its 3 shared passes for the round. Only the highest bidder pays when the timer expires.
           </Text>
           <Text style={s.text}>
             Each item has a hidden rating. Your score is your items’ ratings, plus 25 points for every vote

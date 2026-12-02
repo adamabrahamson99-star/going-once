@@ -96,9 +96,9 @@ export function LobbyPaddles({
     },
     {
       key: 'Timer',
-      value: cfg.turnSeconds === null ? 'Off' : cfg.turnSeconds === 60 ? '1m' : cfg.turnSeconds + 's',
-      press: () => update({ ...cfg, turnSeconds: nextPreset(timerPresets, cfg.turnSeconds) }),
-      hint: 'Cycles off, 30 seconds, 1 minute',
+      value: cfg.auctionSeconds + 's',
+      press: () => update({ ...cfg, auctionSeconds: nextPreset(timerPresets, cfg.auctionSeconds) }),
+      hint: 'Cycles 10, 15, 20 and 30 seconds since the latest bid',
     },
     {
       key: 'Rounds',
@@ -286,8 +286,8 @@ export function LobbyPaddles({
       </View>
       <Text numberOfLines={1} style={[s.mono, { fontSize: 10 }]}>
         {active >= rules.minVotingPlayers
-          ? 'Voting on · ' + rules.passesPerRound + ' passes each round'
-          : 'Voting needs ' + rules.minVotingPlayers + '+ players · ' + rules.passesPerRound + ' passes each round'}
+          ? 'Voting on · ' + rules.sharedLotPassesPerRound + ' shared lot passes each round'
+          : 'Voting needs ' + rules.minVotingPlayers + '+ players · ' + rules.sharedLotPassesPerRound + ' shared lot passes'}
       </Text>
       <ThemePicker
         open={themesOpen}

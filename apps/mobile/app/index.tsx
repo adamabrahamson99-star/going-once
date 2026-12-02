@@ -34,7 +34,8 @@ const avatarFor = (id: string) => avatars[avatarIds.indexOf(id)] ?? avatars[0]!;
 const errors: Record<string, string> = {
   INELIGIBLE_CONTENT:
     'The chosen themes do not have enough categories for that many rounds. Add a theme or lower Rounds.',
-  NO_PASSES: 'You have no passes left this round. Make a bid.',
+  NO_LOT_PASSES: 'The lobby has used all three shared passes. Someone must open the bidding.',
+  DROPPED_OUT: 'You already dropped out of this lot.',
   NOT_ENOUGH_PLAYERS: 'At least two connected players are needed to start.',
   ALREADY_VOTED: 'Your vote is already locked.',
   INVALID_TARGET: 'Choose another eligible player.',
@@ -43,7 +44,6 @@ const errors: Record<string, string> = {
   LOBBY_FULL: 'All eight seats are taken.',
   INVALID_PHASE: 'This action is unavailable in the current phase.',
   STALE_ACTION: 'The table changed. Check the latest state and try again.',
-  NOT_TURN: 'It is another player’s turn.',
   UNAUTHORIZED: 'Your seat is unavailable.',
   NOT_HOST: 'Only the host can do that.',
 };
@@ -197,9 +197,9 @@ export default function Home() {
   function play(amount?: number) {
     if (a && room?.gameId && room.roundId)
       void command(
-        amount === undefined ? 'auction:pass' : 'auction:bid',
+        amount === undefined ? 'auction:dropOut' : 'auction:bid',
         amount === undefined ? {} : { amount },
-        { gameId: room.gameId, roundId: room.roundId, auctionId: a.id, turnId: a.turnId },
+        { gameId: room.gameId, roundId: room.roundId, auctionId: a.id },
       );
   }
   function leave() {
@@ -213,7 +213,7 @@ export default function Home() {
         { text: 'Leave', onPress: () => void command('lobby:leave', {}) },
       ]);
   }
-  const bidding = room && ['CATEGORY_REVEAL', 'AUCTION_ACTIVE', 'AUCTION_RESOLVED'].includes(room.phase);
+  const bidding = room && ['CATEGORY_REVEAL', 'LOT_COUNTDOWN', 'AUCTION_ACTIVE', 'AUCTION_RESOLVED'].includes(room.phase);
   const showcase = room?.phase === 'SHOWCASE';
   const notice = !online ? 'Reconnecting…' : error;
   const copyCode = () => {
@@ -398,13 +398,25 @@ export default function Home() {
             {room && <Button label="Leave table" disabled={locked} onPress={leave} />}
           </View>
         )}
-        {a && a.activePlayerId === me && mine && (
+        {a && room?.phase === 'AUCTION_ACTIVE' && mine && mine.status === 'connected' &&
+          mine.collection.length < room.settings.slots && !a.droppedOutIds.includes(me) && (
           <AuctionDock
-            key={a.turnId}
+            key={a.id + '/' + a.bidSequence}
             high={a.highBid}
             balance={mine.balance ?? 0}
-            passes={mine.passes ?? 0}
-            contested={a.leaderId !== null}
+            hasBid={a.highestBidderId !== null}
+            holdingHighBid={a.highestBidderId === me}
+            lotPassesRemaining={room.lotPassesRemaining ?? 0}
+            dropDisabled={
+              a.highestBidderId === null &&
+              room.lotPassesRemaining === 0 &&
+              room.players.filter(
+                (candidate) =>
+                  candidate.status !== 'departed' &&
+                  candidate.collection.length < room.settings.slots &&
+                  !a.droppedOutIds.includes(candidate.id),
+              ).length === 1
+            }
             locked={locked || expired}
             play={play}
           />

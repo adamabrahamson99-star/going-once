@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { changePresence, passesOf, type Round } from '@going-once/game-engine';
+import { changePresence, sharedLotPassesRemaining, type Round } from '@going-once/game-engine';
 import { rules, type LobbySettings, type PublicSnapshot } from '@going-once/shared';
 import type { Prisma } from '../generated/prisma/client.ts';
 
@@ -76,25 +76,21 @@ export function project(room: Room, now: number, viewerId?: string): PublicSnaps
       seat: m.seat,
       status: m.status,
       balance: round?.seats.find((s) => s.id === m.id)?.balance ?? null,
-      passes: (() => {
-        const seat = round?.seats.find((s) => s.id === m.id);
-        return seat ? passesOf(seat) : null;
-      })(),
       collection: history.filter((entry) => entry.winnerId === m.id),
     })),
     auction:
-      stage?.phase === 'AUCTION_ACTIVE'
+      stage?.phase === 'LOT_COUNTDOWN' || stage?.phase === 'AUCTION_ACTIVE'
         ? {
             id: game!.auctionIds[history.length]!,
             itemName: round!.items[history.length]!.name,
             highBid: stage.highBid,
-            leaderId: stage.leaderId,
-            activePlayerId: stage.activeId,
-            turnId: stage.turnId,
+            highestBidderId: stage.highestBidderId,
+            bidSequence: stage.bidSequence,
             deadline: stage.deadline,
-            passedIds: stage.passed,
+            droppedOutIds: stage.droppedOut,
           }
         : null,
+    lotPassesRemaining: round ? sharedLotPassesRemaining(round) : null,
     history,
     voting:
       game?.afterAuction === 'VOTING'
